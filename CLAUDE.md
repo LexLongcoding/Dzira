@@ -112,6 +112,9 @@ Elixir/
   - Build: `cmake --build build --config Release`
   - Output: `build/Elixir_artefacts/Release/VST3/Elixir.vst3` (installing to
     `C:\Program Files\Common Files\VST3` needs an admin prompt)
+- [x] Milestone 2: Read the firmware (Nov 26 2026). See `docs/firmware-map.md`: 44,140 Hz fixed rate,
+  64-sample blocks (envelopes/LFOs tick once per block), 16-bit integer oscillators + float
+  filter/envelopes, all parameters 0–127 via `Inc/Parameters.h` + `MidiParser.c` ccHandler.
 - Firmware: `third_party/lxr02-firmware` = github.com/erica-synths/lxr-desktop-app (submodule).
   License **GPL-3.0-only** plus section 7 terms: no use of "Erica Synths"/"LXR"/"LXR-02" names
   or logos implying affiliation (truthful compatibility statements OK); modified versions must be
