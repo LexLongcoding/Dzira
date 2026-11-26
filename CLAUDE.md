@@ -115,6 +115,16 @@ Elixir/
 - [x] Milestone 2: Read the firmware (Nov 26 2026). See `docs/firmware-map.md`: 44,140 Hz fixed rate,
   64-sample blocks (envelopes/LFOs tick once per block), 16-bit integer oscillators + float
   filter/envelopes, all parameters 0–127 via `Inc/Parameters.h` + `MidiParser.c` ccHandler.
+- [x] Milestone 3: First voice (Nov 26 2026). Drum 1 ported (`src/engine/`), plays from MIDI note 36,
+  26 automatable parameters (IDs `d1_*`, never rename). Verified against the original firmware code
+  compiled with GCC (`tools/reference/`): 22/22 test sounds match, 21 bit-identical. Not yet ported:
+  LFO and velocity-modulation targets (Milestone 4). No hardware recordings exist to compare with.
+  - Engine design: voices run in "ticks" = one firmware block (64 samples at 44,140 Hz, so
+    `64 × hostRate / 44140` samples at other rates); envelopes step once per tick; oscillator,
+    filter, click and noise rates are rescaled to the host rate. A note-on ends the current tick
+    early so hits are sample-accurate. 16-bit int buffers and ARM float→int rules
+    (`FirmwareCompat.h`) are kept on purpose.
+  - Elixir default differs from init kit: Velocity > Volume is ON.
 - Firmware: `third_party/lxr02-firmware` = github.com/erica-synths/lxr-desktop-app (submodule).
   License **GPL-3.0-only** plus section 7 terms: no use of "Erica Synths"/"LXR"/"LXR-02" names
   or logos implying affiliation (truthful compatibility statements OK); modified versions must be

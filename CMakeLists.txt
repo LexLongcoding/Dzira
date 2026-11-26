@@ -22,6 +22,24 @@ FetchContent_Declare(
 )
 FetchContent_MakeAvailable(JUCE)
 
+# --- Sound engine (ported LXR-02 DSP, no JUCE dependency) ----------------------
+set(ELIXIR_ENGINE_SOURCES
+    src/engine/Tables.cpp
+    src/engine/Oscillator.cpp
+    src/engine/ResonantFilter.cpp
+    src/engine/DrumVoice.cpp
+    src/engine/SoundEngine.cpp
+)
+
+add_library(elixir_engine STATIC ${ELIXIR_ENGINE_SOURCES})
+target_include_directories(elixir_engine PUBLIC src)
+set_target_properties(elixir_engine PROPERTIES POSITION_INDEPENDENT_CODE ON)
+
+# Comparison tool: renders tools/reference/cases.txt with the port (see tools/reference/README.md)
+add_executable(elixir_render tools/render/elixir_render.cpp ${ELIXIR_ENGINE_SOURCES})
+target_include_directories(elixir_render PRIVATE src)
+target_compile_definitions(elixir_render PRIVATE ELIXIR_EMULATE_X86_CASTS=1)
+
 # --- The plugin ---------------------------------------------------------------
 juce_add_plugin(Elixir
     PRODUCT_NAME             "Elixir"
@@ -45,6 +63,7 @@ juce_add_binary_data(ElixirAssets
 )
 
 target_sources(Elixir PRIVATE
+    src/plugin/Parameters.cpp
     src/plugin/PluginProcessor.cpp
     src/ui/PluginEditor.cpp
 )
@@ -60,6 +79,7 @@ target_compile_definitions(Elixir PUBLIC
 
 target_link_libraries(Elixir
     PRIVATE
+        elixir_engine
         ElixirAssets
         juce::juce_audio_utils
         juce::juce_dsp

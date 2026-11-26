@@ -1,12 +1,15 @@
 #pragma once
 
+#include "engine/SoundEngine.h"
+#include "plugin/Parameters.h"
 #include <juce_audio_processors/juce_audio_processors.h>
 
-// Milestone 1: an empty instrument. It accepts MIDI and outputs silence.
-// The LXR-02 voices get wired in from Milestone 3 onward.
+// Milestone 3: Drum 1 (kick) plays from MIDI note 36. The other voices come in Milestone 4.
 class ElixirProcessor final : public juce::AudioProcessor
 {
 public:
+    static constexpr int kDrum1Note = 36;   // General MIDI bass drum
+
     ElixirProcessor();
     ~ElixirProcessor() override = default;
 
@@ -34,6 +37,15 @@ public:
     void getStateInformation (juce::MemoryBlock& destData) override;
     void setStateInformation (const void* data, int sizeInBytes) override;
 
+    juce::AudioProcessorValueTreeState parameters;
+
 private:
+    void applyParameters() noexcept;
+    void renderSegment (juce::AudioBuffer<float>& buffer, int start, int end) noexcept;
+
+    elixir::SoundEngine engine;
+    std::vector<std::atomic<float>*> rawParams;
+    std::vector<int> sentValues;
+
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (ElixirProcessor)
 };

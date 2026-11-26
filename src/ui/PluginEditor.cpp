@@ -10,35 +10,42 @@ namespace colours
     const juce::Colour muted   { 0xffa39db3 };
 }
 
+namespace
+{
+    constexpr int kHeaderHeight = 72;
+}
+
 ElixirEditor::ElixirEditor (ElixirProcessor& p)
-    : AudioProcessorEditor (p)
+    : AudioProcessorEditor (p), generic (p)
 {
     icon = juce::Drawable::createFromImageData (BinaryData::elixiricon_svg,
                                                 BinaryData::elixiricon_svgSize);
-    setSize (900, 560);
+    addAndMakeVisible (generic);
+    setResizable (true, true);
+    setSize (640, 720);
 }
 
 void ElixirEditor::paint (juce::Graphics& g)
 {
     g.fillAll (colours::panel);
 
-    auto area = getLocalBounds().reduced (40);
+    auto header = getLocalBounds().removeFromTop (kHeaderHeight).reduced (16, 10);
 
     if (icon != nullptr)
-        icon->drawWithin (g, area.removeFromTop (220).toFloat(),
-                          juce::RectanglePlacement::centred, 1.0f);
+        icon->drawWithin (g, header.removeFromLeft (48).toFloat(), juce::RectanglePlacement::centred, 1.0f);
 
-    area.removeFromTop (20);
+    header.removeFromLeft (12);
     g.setColour (colours::text);
-    g.setFont (juce::FontOptions (48.0f, juce::Font::bold));
-    g.drawText ("ELIXIR", area.removeFromTop (60), juce::Justification::centred);
-
-    g.setColour (colours::accent);
-    g.setFont (juce::FontOptions (16.0f));
-    g.drawText ("drum synthesizer", area.removeFromTop (26), juce::Justification::centred);
+    g.setFont (juce::FontOptions (28.0f, juce::Font::bold));
+    g.drawText ("ELIXIR", header.removeFromLeft (140), juce::Justification::centredLeft);
 
     g.setColour (colours::muted);
     g.setFont (juce::FontOptions (13.0f));
-    g.drawText ("v" JucePlugin_VersionString "  -  empty build, no sound yet",
-                area.removeFromBottom (20), juce::Justification::centred);
+    g.drawText ("v" JucePlugin_VersionString "  -  Drum 1 on MIDI note 36",
+                header, juce::Justification::centredRight);
+}
+
+void ElixirEditor::resized()
+{
+    generic.setBounds (getLocalBounds().withTrimmedTop (kHeaderHeight));
 }

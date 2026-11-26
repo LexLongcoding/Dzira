@@ -1,0 +1,30 @@
+# Drum 1 test cases, rendered by both the original firmware code (lxr_reference) and the Elixir
+# port (elixir_render) at 44,140 Hz, then compared by compare.py.
+# Each case starts from the "defaults" line (the firmware init kit), then applies its own values.
+# Keys: osc_wave coarse fine pwm attack decay amp_slope pitch_decay pitch_slope pitch_amount
+#       velo_vol fm_amount fm_freq mod_wave mix_mode click_wave click_volume click_freq
+#       cutoff reso filter_type filter_drive volume pan drive velocity
+defaults osc_wave=0 coarse=31 fine=63 pwm=0 attack=0 decay=21 amp_slope=46 pitch_decay=26 pitch_slope=22 pitch_amount=44 velo_vol=1 fm_amount=0 fm_freq=0 mod_wave=0 mix_mode=0 click_wave=0 click_volume=0 click_freq=0 cutoff=127 reso=0 filter_type=0 filter_drive=0 volume=127 pan=63 drive=63 velocity=127
+
+init_kick
+soft_velocity        velocity=40
+fm_sine              fm_amount=90 fm_freq=55
+fm_saw_carrier       osc_wave=2 fm_amount=70 fm_freq=43 mod_wave=1
+mix_tri_square       mix_mode=1 osc_wave=1 mod_wave=3 fm_amount=50 fm_freq=50
+saw_lp_reso          osc_wave=2 coarse=40 cutoff=70 reso=110 filter_drive=40
+square_hp            osc_wave=3 coarse=45 cutoff=60 reso=60 filter_type=1
+bandpass             osc_wave=2 cutoff=80 reso=90 filter_type=2
+notch                osc_wave=2 cutoff=80 reso=90 filter_type=4
+peak                 osc_wave=2 cutoff=80 reso=90 filter_type=5
+naive_2pole          osc_wave=2 cutoff=50 reso=100 filter_type=6
+pwm_osc              osc_wave=5 pwm=40 coarse=48 decay=50
+noise_osc            osc_wave=4 coarse=100 decay=30 cutoff=90
+snap_click           click_wave=0 click_volume=100 click_freq=60
+offset_click         click_wave=1 click_volume=80
+sample_click_1       click_wave=2 click_volume=127 click_freq=34
+sample_click_7       click_wave=8 click_volume=100 click_freq=80
+long_attack          attack=60 decay=70 amp_slope=90
+slow_pitch           pitch_decay=80 pitch_amount=100 pitch_slope=100
+heavy_drive          drive=127 filter_drive=127
+no_drive             drive=0
+low_volume           volume=30 velo_vol=0
