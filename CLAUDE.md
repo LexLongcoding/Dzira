@@ -103,8 +103,11 @@ Elixir/
 ## Status
 
 - [x] UI concept and icon (design canvas, Nov 26 2026)
-- [~] Milestone 1: Setup (Nov 26 2026). Empty VST3 + Standalone build cleanly with JUCE
-  8.0.17-security, VS 2022 Build Tools (MSVC 14.44), CMake 4.4. Still to do: owner loads it in the DAW.
+- [x] Milestone 1: Setup (Nov 26 2026). Empty VST3 + Standalone build cleanly with JUCE
+  8.0.17-security, VS 2022 Build Tools (MSVC 14.44), CMake 4.4. Loads in the owner's DAW.
+  - The DAW runs on a **different computer** (64-bit Windows). Hand over builds as a zip of the
+    `Elixir.vst3` folder; the owner copies it into `C:\Program Files\Common Files\VST3` there.
+    The MSVC runtime is linked statically so no redistributable is needed on that PC.
   - Configure: `cmake -B build -G "Visual Studio 17 2022" -A x64`
   - Build: `cmake --build build --config Release`
   - Output: `build/Elixir_artefacts/Release/VST3/Elixir.vst3` (installing to
