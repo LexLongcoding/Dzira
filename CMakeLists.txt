@@ -7,6 +7,9 @@ project(Elixir VERSION 0.1.0 LANGUAGES C CXX)
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
+# Build the Visual C++ runtime into the plugin, so it loads on PCs without the VC++ redistributable.
+set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+
 # --- JUCE, downloaded automatically the first time you configure -------------
 include(FetchContent)
 set(FETCHCONTENT_UPDATES_DISCONNECTED ON)   # don't re-check GitHub on every configure
