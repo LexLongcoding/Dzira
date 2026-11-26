@@ -1,0 +1,116 @@
+# Elixir — project brief
+
+Elixir is a VST3 drum synthesizer plugin (Windows first). It ports the sound engine of the
+open-source Erica Synths / Sonic Potions **LXR-02** firmware into a plugin. The interface
+follows the hardware's layout, with Elixir's own name, colours and potion-bottle icon.
+
+The owner is a musician, not a C++ developer. Explain build steps plainly. Ask before
+large structural changes, and keep the plugin building after every step.
+
+## Goals
+
+1. **Sound:** port the LXR-02's six voices faithfully: Drum 1–3 (kick/tom/perc), Snare,
+   Cymbal/Clap, Hihat (closed + open share one voice). Each voice has an oscillator,
+   transient/click generator, filter, amp envelope, FM/mod, LFO, distortion and
+   sample-rate reducer. Add morph (blending between two kits) once the basics work.
+2. **Two ways to trigger it:**
+   - **Internal sequencer:** 7 tracks × 16 steps × up to 4 bars, with per-step accent and
+     probability, per-track length (polymeter), and swing. It locks to the DAW's tempo,
+     transport and song position.
+   - **DAW MIDI:** notes from the DAW's piano roll or drum editor trigger the voices.
+     Default map is General MIDI: D1 kick 36, D2 tom 50, D3 perc 54, Snare 38, Clap 39,
+     Closed hat 42, Open hat 46. The map is user-editable, and velocity drives accent.
+   - A SOURCE switch picks Internal / MIDI / Both.
+3. **Interface:** two views, matching the design canvas:
+   - **PANEL:** follows the hardware's control names. All buttons are round with lit
+     states, and labels are printed below them, like the hardware.
+     - Top left: display with 4 knobs under it, ENCODER to the right, then
+       4 MODE buttons (VOICE, PERF, LOAD, SAVE) and 8 SELECT buttons
+       (OSC, AEG, MOD, FM, CLICK, FIL, LFO, MIX).
+     - Top right: VOLUME faders (DRUM 1–3, SNARE, CYM/CL, HIHAT, MAIN) with the
+       7 VOICE buttons (D1 D2 D3 SN CY CH OH) beneath.
+     - Bottom row: SHIFT, COPY/CLEAR, REC, PLAY; then the 16 SEQUENCER buttons with
+       white SHIFT labels (8 KIT, 10 SONG, 12 CONFIG, 14 LAST STEP, 16 PATTERN);
+       then the 4 BAR buttons.
+     - A plugin-only strip at the top holds the logo, the PANEL/GRID tabs, the SOURCE
+       switch, MIDI LEARN and the host-sync readout.
+   - **MIDI Learn (required):** the MIDI LEARN button highlights every learnable control.
+     Click a control, then move a knob on a hardware controller to link it (CC, plus
+     NRPN if possible). Right-click any control for Learn / Clear. A linked control
+     shows its CC tag while learn mode is on. Mappings are saved with the DAW project
+     and can also be saved as a global default. Every knob, fader, button and step can
+     be learned.
+   - **GRID:** a 909-style grid with one row per instrument (with mute/solo and track
+     length) and one column per step. Clicking a cell cycles off → on → accent.
+   - Design reference: https://claude.ai/artifact/PhTJnUQ6ieCibxsUxwPcXL
+   - Icon: `assets/elixir-icon.svg`. Colours: panel #1d1a25, surface #26222f,
+     accent #a066ff, display text #c79bff on #0d0716, text #e9e6f0, muted #a39db3.
+     Fonts: Space Grotesk (wordmark), Inter (UI), JetBrains Mono (display).
+4. **Plugin basics:** every sound parameter exposed for DAW automation; state and
+   patterns saved with the DAW project; presets; optional multi-out (one stereo
+   pair per voice) later.
+
+## Branding and license rules
+
+- Never use the Erica Synths or Sonic Potions names, logos or graphics in the plugin UI.
+  Credit them in the About box and README as the source of the sound engine.
+- **Check the LICENSE file in the LXR-02 firmware repo first.** If it is GPL, Elixir must
+  be GPL too: use JUCE under its GPL option and publish the source.
+
+## Tech stack
+
+- C++17/20, **JUCE** (pulled in through CMake FetchContent), **CMake**,
+  Visual Studio 2022 (Desktop development with C++ workload) on Windows.
+- Output: VST3 (Standalone target too, for quick testing without a DAW).
+
+## Suggested layout
+
+```
+Elixir/
+  CMakeLists.txt
+  assets/elixir-icon.svg
+  third_party/lxr02-firmware/   (git submodule, unmodified reference)
+  src/
+    engine/      ported voice DSP: one file per voice, plus shared osc/filter/env/lfo
+    sequencer/   pattern data, step clock synced to the host
+    midi/        note map, MIDI-in handling
+    plugin/      PluginProcessor, parameters, state save/load
+    ui/          PanelView, GridView, custom knob/fader/step components, LookAndFeel
+```
+
+## Milestones (one session each, roughly)
+
+1. **Setup:** check the toolchain, create the JUCE CMake project, build an empty VST3,
+   and load it in the DAW.
+2. **Read the firmware:** clone it, check the license, and find the voice DSP files.
+   Write `docs/firmware-map.md` (which firmware file does what, sample rate, fixed-point
+   vs float, and which parameters there are).
+3. **First voice:** port Drum 1 (kick), trigger it from MIDI note 36, and compare it by ear
+   with recordings of the hardware.
+4. **All voices:** port the rest, plus the full parameter list and automation.
+5. **Sequencer:** internal pattern engine synced to the host, plus the SOURCE switch.
+6. **UI:** PANEL view, then GRID view, using the custom LookAndFeel; then MIDI Learn.
+7. **Polish:** presets, state save/load, morph, FX, multi-out, installer.
+
+## Porting notes
+
+- The firmware runs on an embedded chip at a fixed sample rate, probably with
+  fixed-point maths and lookup tables. Port the algorithms to float, but keep them
+  faithful. Handle any host sample rate, either by resampling or by rescaling the
+  coefficients.
+- Keep the audio thread free of allocations and locks.
+
+## Status
+
+- [x] UI concept and icon (design canvas, Nov 26 2026)
+- [~] Milestone 1: Setup (Nov 26 2026). Empty VST3 + Standalone build cleanly with JUCE
+  8.0.17-security, VS 2022 Build Tools (MSVC 14.44), CMake 4.4. Still to do: owner loads it in the DAW.
+  - Configure: `cmake -B build -G "Visual Studio 17 2022" -A x64`
+  - Build: `cmake --build build --config Release`
+  - Output: `build/Elixir_artefacts/Release/VST3/Elixir.vst3` (installing to
+    `C:\Program Files\Common Files\VST3` needs an admin prompt)
+- Firmware: `third_party/lxr02-firmware` = github.com/erica-synths/lxr-desktop-app (submodule).
+  License **GPL-3.0-only** plus section 7 terms: no use of "Erica Synths"/"LXR"/"LXR-02" names
+  or logos implying affiliation (truthful compatibility statements OK); modified versions must be
+  marked as different. NOTICE.md says the hardware's front panel and appearance are NOT GPL-licensed.
+  So Elixir is GPL-3.0; JUCE 8 is used under AGPLv3, which GPLv3 section 13 allows combining with.
