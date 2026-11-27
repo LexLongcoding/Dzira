@@ -2,15 +2,27 @@
 
 #include "engine/RateAdapter.h"
 #include "plugin/Parameters.h"
+#include "sequencer/Sequencer.h"
 #include <juce_audio_processors/juce_audio_processors.h>
 
-// Milestone 4: all six voices on seven MIDI notes (General MIDI drum map, saved with the project),
-// LFOs and velocity modulation. The internal sequencer arrives in Milestone 5.
+// All six voices, played by MIDI notes (NOTE MAP) and by the internal sequencer (Milestone 5).
+// One note table covers both: each MIDI note plays a track, holds a pattern slot, or does nothing.
 class ElixirProcessor final : public juce::AudioProcessor
 {
 public:
     /** Default note for each track: D1 kick, D2 tom, D3 perc, SN snare, CY clap, CH, OH. */
     static constexpr int kDefaultNotes[elixir::NumTracks] = { 36, 50, 54, 38, 39, 42, 46 };
+
+    /** Things a note can be given to: the 7 tracks, then the 16 pattern slots' trigger keys. */
+    static constexpr int kNumKeyOwners = elixir::NumTracks + elixir::kPatternSlots;
+    static constexpr int slotOwner (int slot) noexcept { return elixir::NumTracks + slot; }
+
+    /** Default trigger keys: notes 60-75 (C3-D#4 with middle C = C3), clear of the drum map. */
+    static constexpr int kFirstSlotNote = 60;
+    static int defaultNote (int owner) noexcept
+    {
+        return owner < elixir::NumTracks ? kDefaultNotes[owner] : kFirstSlotNote + owner - elixir::NumTracks;
+    }
 
     ElixirProcessor();
     ~ElixirProcessor() override = default;
@@ -39,29 +51,40 @@ public:
     void getStateInformation (juce::MemoryBlock& destData) override;
     void setStateInformation (const void* data, int sizeInBytes) override;
 
-    /** MIDI note that triggers each track (saved with the project). */
-    int getTrackNote (int track) const noexcept { return trackNotes[(size_t) track].load(); }
+    /** MIDI note of a track (0-6) or pattern slot key (slotOwner (0-15)); saved with the project. */
+    int getTrackNote (int owner) const noexcept { return keyNotes[(size_t) owner].load(); }
 
-    /** Give a track a note. If another track had that note, the two swap, so notes stay unique. */
-    void assignNote (int track, int note) noexcept;
-    void resetNotesToGM() noexcept;
+    /** Give a track or slot a note. If another one had that note, the two swap, so notes stay unique. */
+    void assignNote (int owner, int note) noexcept;
+    void resetNotesToGM() noexcept;         // the 7 tracks
+    void resetSlotKeys() noexcept;          // the 16 trigger keys
 
-    /** LEARN: the next note played on the controller is assigned to this track (-1 = off). */
-    void startLearn (int track) noexcept { learnTrack = track; }
-    int getLearnTrack() const noexcept { return learnTrack.load(); }
+    /** LEARN: the next note played on the controller is assigned to this owner (-1 = off). */
+    void startLearn (int owner) noexcept { learnOwner = owner; }
+    int getLearnTrack() const noexcept { return learnOwner.load(); }
+
+    /** Tell the host the project changed (pattern edits and note maps aren't DAW parameters). */
+    void markStateChanged();
 
     juce::AudioProcessorValueTreeState parameters;
+    elixir::Sequencer sequencer;
 
 private:
     void applyParameters() noexcept;
     void renderSegment (juce::AudioBuffer<float>& buffer, int start, int end) noexcept;
+    int ownerOfNote (int note) const noexcept;
 
     elixir::RateAdapter adapter;
     std::vector<std::atomic<float>*> rawParams;
     std::vector<int> sentValues;
     std::array<std::atomic<float>*, 7> faders {};
-    std::array<std::atomic<int>, elixir::NumTracks> trackNotes;
-    std::atomic<int> learnTrack { -1 };
+    std::atomic<float>* sourceParam = nullptr;
+    std::array<std::atomic<float>*, elixir::NumTracks> muteParams {};
+    std::array<std::atomic<int>, kNumKeyOwners> keyNotes;
+    std::atomic<int> learnOwner { -1 };
+    std::array<int8_t, 128> noteHolds {};   // audio thread: slot each held note started (-1 none)
+    double currentRate = 44100.0;
+    bool wasTransportPlaying = false;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (ElixirProcessor)
 };

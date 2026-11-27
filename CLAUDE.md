@@ -149,6 +149,22 @@ Elixir/
   any channel), notes unique (assigning a used note swaps the two tracks), RESET GM. Temporary
   place above the generic editor (`ui/NoteMapPanel`); moves into the PANEL view in Milestone 6.
   Pattern-slot trigger keys (Milestone 5) must join the same uniqueness rule.
+- [x] Milestone 5: Sequencer (Nov 26 2026). `src/sequencer/Sequencer.h` (no JUCE): 16 slots x 7 tracks x
+  64 steps (velocity 0=off/100 on/127 accent, probability 0-100), per-track length, per-pattern swing.
+  Firmware timing: swing delays odd 16ths by shuffle/127 x 16/24 step; probability = roll 1-100 <= prob.
+  Steps are placed by absolute 16th since song start (track step = n mod length), so loops/jumps/slot
+  switches need no counters; wraps inside the block at the host loop end; host position jitter handled.
+  - Note table: `keyNotes[23]` = 7 tracks + 16 slot keys (defaults 60-75), all unique (swap on assign).
+    Trigger keys: hold to play that slot in every SOURCE mode; newest held key wins; note-off undoes
+    exactly its note-on (`noteHolds`); DAW stop releases all; a key up to max(1 block, 20 ms) late still
+    plays the step it missed if nothing else played it. Learned slot keys don't start playing.
+  - SOURCE (`seq_source`, default Both): Internal = selected slot plays with the transport, drum notes
+    ignored; MIDI = drum notes + keys only; Both = both. Mutes `seq_mute_*` (sequencer only).
+  - State: `Sequencer` child (selected slot, non-empty patterns as hex), NoteMap gained `s1..s16`.
+  - Temporary UI `ui/SequencerPanel` (slot buttons with key + right-click Learn/Set/Reset/Copy, swing,
+    CLEAR x2, BAR 1-4, grid with right-click probability). `elixir_seqtest` = 13 timing tests, all pass.
+  - Not ported from firmware: flam, micro-shift, parameter locks, Euclid, songs. Standalone has no
+    transport, so the sequencer only runs in a DAW.
 - Firmware: `third_party/lxr02-firmware` = github.com/erica-synths/lxr-desktop-app (submodule).
   License **GPL-3.0-only** plus section 7 terms: no use of "Erica Synths"/"LXR"/"LXR-02" names
   or logos implying affiliation (truthful compatibility statements OK); modified versions must be

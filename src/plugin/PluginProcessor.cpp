@@ -4,7 +4,15 @@
 namespace
 {
     const char* const kNoteMapTag = "NoteMap";
+    const char* const kSequencerTag = "Sequencer";
+    const char* const kPatternTag = "Pattern";
     const char* const kTrackKeys[elixir::NumTracks] = { "d1", "d2", "d3", "sn", "cy", "ch", "oh" };
+
+    juce::String ownerKey (int owner)
+    {
+        return owner < elixir::NumTracks ? juce::String (kTrackKeys[owner])
+                                         : "s" + juce::String (owner - elixir::NumTracks + 1);
+    }
 }
 
 ElixirProcessor::ElixirProcessor()
@@ -18,12 +26,18 @@ ElixirProcessor::ElixirProcessor()
     for (size_t i = 0; i < faders.size(); ++i)
         faders[i] = parameters.getRawParameterValue (elixir::kFaderIds[i]);
 
-    for (int t = 0; t < elixir::NumTracks; ++t)
-        trackNotes[(size_t) t] = kDefaultNotes[t];
+    sourceParam = parameters.getRawParameterValue (elixir::kSourceId);
+    for (size_t i = 0; i < muteParams.size(); ++i)
+        muteParams[i] = parameters.getRawParameterValue (elixir::kMuteIds[i]);
+
+    for (int o = 0; o < kNumKeyOwners; ++o)
+        keyNotes[(size_t) o] = defaultNote (o);
+    noteHolds.fill (-1);
 }
 
 void ElixirProcessor::prepareToPlay (double sampleRate, int)
 {
+    currentRate = sampleRate;
     adapter.prepare (sampleRate);
     setLatencySamples (adapter.getLatencySamples());
     std::fill (sentValues.begin(), sentValues.end(), -1);   // re-send everything
@@ -78,66 +92,162 @@ void ElixirProcessor::renderSegment (juce::AudioBuffer<float>& buffer, int start
     }
 }
 
+int ElixirProcessor::ownerOfNote (int note) const noexcept
+{
+    for (int o = 0; o < kNumKeyOwners; ++o)
+        if (keyNotes[(size_t) o].load (std::memory_order_relaxed) == note)
+            return o;
+    return -1;
+}
+
 void ElixirProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi)
 {
     juce::ScopedNoDenormals noDenormals;
+    const int numSamples = buffer.getNumSamples();
 
+    elixir::Sequencer::Transport transport;
     if (auto* host = getPlayHead())
+    {
         if (auto pos = host->getPosition())
+        {
             if (auto bpm = pos->getBpm())
+            {
                 adapter.engine.setBpm ((float) *bpm);
+                transport.ppqPerSample = *bpm / 60.0 / currentRate;
+            }
+            transport.playing = pos->getIsPlaying();
+            if (auto ppq = pos->getPpqPosition())
+                transport.ppq = *ppq;
+            else
+                transport.playing = false;
+            transport.looping = pos->getIsLooping();
+            if (auto loop = pos->getLoopPoints())
+            {
+                transport.loopStart = loop->ppqStart;
+                transport.loopEnd = loop->ppqEnd;
+            }
+        }
+    }
 
     applyParameters();
 
-    // Render up to each note, so hits land on the exact sample.
+    const auto source = (elixir::Sequencer::Source) juce::jlimit (0, 2, (int) std::lround (sourceParam->load()));
+    uint32_t muteMask = 0;
+    for (int t = 0; t < elixir::NumTracks; ++t)
+        if (muteParams[(size_t) t]->load (std::memory_order_relaxed) > 0.5f)
+            muteMask |= 1u << t;
+    sequencer.beginBlock (transport, numSamples, source, muteMask);
+
+    // Render up to each note or step, so every hit lands on its exact sample.
     int pos = 0;
+    auto fire = [&] (int sample, int track, uint8_t velocity)
+    {
+        const int at = juce::jlimit (pos, numSamples, sample);
+        renderSegment (buffer, pos, at);
+        pos = at;
+        adapter.trigger (track, velocity);
+    };
+
+    int seqPos = 0;
     for (const auto metadata : midi)
     {
         const auto msg = metadata.getMessage();
-        if (! msg.isNoteOn())
-            continue;
+        const int at = juce::jlimit (0, numSamples, metadata.samplePosition);
 
-        const int at = juce::jlimit (pos, buffer.getNumSamples(), metadata.samplePosition);
-        renderSegment (buffer, pos, at);
-        pos = at;
+        // steps strictly before this event, then the event (so a key at a step's sample catches it)
+        if (at > seqPos)
+        {
+            sequencer.run (seqPos, at, fire);
+            seqPos = at;
+        }
 
-        if (const int learn = learnTrack.exchange (-1); learn >= 0)
-            assignNote (learn, msg.getNoteNumber());
+        if (msg.isNoteOn())
+        {
+            const int note = msg.getNoteNumber();
+            int owner = -1;
+            if (const int learn = learnOwner.exchange (-1); learn >= 0)
+            {
+                assignNote (learn, note);
+                if (learn >= elixir::NumTracks)
+                    continue;   // a learned trigger key doesn't start playing; its note-off does nothing
+                owner = learn;
+            }
+            else
+                owner = ownerOfNote (note);
 
-        for (int t = 0; t < elixir::NumTracks; ++t)
-            if (msg.getNoteNumber() == trackNotes[(size_t) t].load())
-                adapter.trigger (t, msg.getVelocity());
+            if (owner >= elixir::NumTracks)
+            {
+                const int slot = owner - elixir::NumTracks;
+                noteHolds[(size_t) note] = (int8_t) slot;
+                sequencer.keyDown (slot, at, currentRate, fire);
+            }
+            else if (owner >= 0 && source != elixir::Sequencer::SourceInternal)
+            {
+                renderSegment (buffer, pos, juce::jmax (pos, at));
+                pos = juce::jmax (pos, at);
+                adapter.trigger (owner, msg.getVelocity());
+            }
+        }
+        else if (msg.isNoteOff())
+        {
+            // undo exactly what this note's note-on did, even if the map changed in between
+            auto& hold = noteHolds[(size_t) msg.getNoteNumber()];
+            if (hold >= 0)
+                sequencer.keyUp (hold);
+            hold = -1;
+        }
+        else if (msg.isAllNotesOff() || msg.isAllSoundOff())
+        {
+            sequencer.allKeysUp();
+            noteHolds.fill (-1);
+        }
     }
-    renderSegment (buffer, pos, buffer.getNumSamples());
+    sequencer.run (seqPos, numSamples, fire);
+    renderSegment (buffer, pos, numSamples);
+
+    if (wasTransportPlaying && ! transport.playing)
+        noteHolds.fill (-1);   // stopping the DAW released every trigger key (the sequencer did the same)
+    wasTransportPlaying = transport.playing;
 
     const float main = faders[6]->load (std::memory_order_relaxed);
     for (int ch = 0; ch < buffer.getNumChannels(); ++ch)
     {
         if (ch < 2)
-            buffer.applyGain (ch, 0, buffer.getNumSamples(), main);
+            buffer.applyGain (ch, 0, numSamples, main);
         else
-            buffer.clear (ch, 0, buffer.getNumSamples());
+            buffer.clear (ch, 0, numSamples);
     }
 }
 
-void ElixirProcessor::assignNote (int track, int note) noexcept
+void ElixirProcessor::assignNote (int owner, int note) noexcept
 {
-    if (track < 0 || track >= elixir::NumTracks)
+    if (owner < 0 || owner >= kNumKeyOwners)
         return;
     note = juce::jlimit (0, 127, note);
-    const int old = trackNotes[(size_t) track].load();
+    const int old = keyNotes[(size_t) owner].load();
 
-    for (int t = 0; t < elixir::NumTracks; ++t)
-        if (t != track && trackNotes[(size_t) t].load() == note)
-            trackNotes[(size_t) t] = old;   // swap with the track that had this note
+    for (int o = 0; o < kNumKeyOwners; ++o)
+        if (o != owner && keyNotes[(size_t) o].load() == note)
+            keyNotes[(size_t) o] = old;   // swap with whoever had this note
 
-    trackNotes[(size_t) track] = note;
+    keyNotes[(size_t) owner] = note;
 }
 
 void ElixirProcessor::resetNotesToGM() noexcept
 {
     for (int t = 0; t < elixir::NumTracks; ++t)
-        trackNotes[(size_t) t] = kDefaultNotes[t];
+        assignNote (t, kDefaultNotes[t]);
+}
+
+void ElixirProcessor::resetSlotKeys() noexcept
+{
+    for (int s = 0; s < elixir::kPatternSlots; ++s)
+        assignNote (slotOwner (s), defaultNote (slotOwner (s)));
+}
+
+void ElixirProcessor::markStateChanged()
+{
+    updateHostDisplay (juce::AudioProcessorListener::ChangeDetails().withNonParameterStateChanged (true));
 }
 
 juce::AudioProcessorEditor* ElixirProcessor::createEditor()
@@ -150,10 +260,39 @@ void ElixirProcessor::getStateInformation (juce::MemoryBlock& destData)
     auto state = parameters.copyState();
 
     juce::ValueTree notes (kNoteMapTag);
-    for (int t = 0; t < elixir::NumTracks; ++t)
-        notes.setProperty (kTrackKeys[t], getTrackNote (t), nullptr);
+    for (int o = 0; o < kNumKeyOwners; ++o)
+        notes.setProperty (ownerKey (o), getTrackNote (o), nullptr);
     state.removeChild (state.getChildWithName (kNoteMapTag), nullptr);
     state.appendChild (notes, nullptr);
+
+    // patterns: only slots that differ from empty; steps as hex pairs (velocity, probability)
+    juce::ValueTree seq (kSequencerTag);
+    seq.setProperty ("selected", sequencer.selectedSlot.load(), nullptr);
+    for (int slot = 0; slot < elixir::kPatternSlots; ++slot)
+    {
+        const auto& p = sequencer.patterns[(size_t) slot];
+        if (p.isEmpty())
+            continue;
+
+        juce::ValueTree pat (kPatternTag);
+        pat.setProperty ("slot", slot, nullptr);
+        pat.setProperty ("swing", (int) p.shuffle.load(), nullptr);
+        juce::StringArray lengths;
+        for (int t = 0; t < elixir::kSeqTracks; ++t)
+        {
+            lengths.add (juce::String ((int) p.length[t].load()));
+            juce::String steps;
+            steps.preallocateBytes ((size_t) elixir::kSeqSteps * 4 + 1);
+            for (int s = 0; s < elixir::kSeqSteps; ++s)
+                steps << juce::String::toHexString ((int) p.velocity[t][s].load()).paddedLeft ('0', 2)
+                      << juce::String::toHexString ((int) p.probability[t][s].load()).paddedLeft ('0', 2);
+            pat.setProperty (kTrackKeys[t], steps, nullptr);
+        }
+        pat.setProperty ("lengths", lengths.joinIntoString (","), nullptr);
+        seq.appendChild (pat, nullptr);
+    }
+    state.removeChild (state.getChildWithName (kSequencerTag), nullptr);
+    state.appendChild (seq, nullptr);
 
     if (auto xml = state.createXml())
         copyXmlToBinary (*xml, destData);
@@ -166,13 +305,48 @@ void ElixirProcessor::setStateInformation (const void* data, int sizeInBytes)
         return;
 
     auto state = juce::ValueTree::fromXml (*xml);
+
+    // note map: start from the defaults, then apply what was saved one by one (keeps notes unique)
+    for (int o = 0; o < kNumKeyOwners; ++o)
+        keyNotes[(size_t) o] = defaultNote (o);
     const auto notes = state.getChildWithName (kNoteMapTag);
-    for (int t = 0; t < elixir::NumTracks; ++t)
+    if (notes.isValid())
+        for (int o = 0; o < kNumKeyOwners; ++o)
+            if (notes.hasProperty (ownerKey (o)))
+                assignNote (o, (int) notes.getProperty (ownerKey (o)));
+
+    for (auto& p : sequencer.patterns)
+        p.clear();
+    const auto seq = state.getChildWithName (kSequencerTag);
+    if (seq.isValid())
     {
-        const int note = notes.isValid() ? (int) notes.getProperty (kTrackKeys[t], kDefaultNotes[t]) : kDefaultNotes[t];
-        trackNotes[(size_t) t] = juce::jlimit (0, 127, note);
+        sequencer.selectedSlot = juce::jlimit (0, elixir::kPatternSlots - 1, (int) seq.getProperty ("selected", 0));
+        for (const auto& pat : seq)
+        {
+            if (! pat.hasType (kPatternTag))
+                continue;
+            const int slot = (int) pat.getProperty ("slot", -1);
+            if (slot < 0 || slot >= elixir::kPatternSlots)
+                continue;
+
+            auto& p = sequencer.patterns[(size_t) slot];
+            p.shuffle = (uint8_t) juce::jlimit (0, 127, (int) pat.getProperty ("swing", 0));
+            const auto lengths = juce::StringArray::fromTokens (pat.getProperty ("lengths").toString(), ",", "");
+            for (int t = 0; t < elixir::kSeqTracks; ++t)
+            {
+                if (t < lengths.size())
+                    p.length[t] = (uint8_t) juce::jlimit (1, elixir::kSeqSteps, lengths[t].getIntValue());
+                const auto steps = pat.getProperty (kTrackKeys[t]).toString();
+                for (int s = 0; s < elixir::kSeqSteps && (s + 1) * 4 <= steps.length(); ++s)
+                {
+                    p.velocity[t][s] = (uint8_t) juce::jlimit (0, 127, steps.substring (s * 4, s * 4 + 2).getHexValue32());
+                    p.probability[t][s] = (uint8_t) juce::jlimit (0, 100, steps.substring (s * 4 + 2, s * 4 + 4).getHexValue32());
+                }
+            }
+        }
     }
 
+    state.removeChild (state.getChildWithName (kSequencerTag), nullptr);
     parameters.replaceState (state);
 }
 

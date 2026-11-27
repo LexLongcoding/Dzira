@@ -203,6 +203,10 @@ namespace elixir
         return specs;
     }
 
+    const char* const kSourceId = "seq_source";
+    const char* const kMuteIds[7] = { "seq_mute_d1", "seq_mute_d2", "seq_mute_d3", "seq_mute_sn",
+                                      "seq_mute_cy", "seq_mute_ch", "seq_mute_oh" };
+
     juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout()
     {
         juce::AudioProcessorValueTreeState::ParameterLayout layout;
@@ -229,6 +233,13 @@ namespace elixir
         for (int i = 0; i < 7; ++i)
             layout.add (std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { kFaderIds[i], version },
                                                                      faderNames[i], 0.0f, 1.0f, 1.0f));
+
+        layout.add (std::make_unique<juce::AudioParameterChoice> (juce::ParameterID { kSourceId, version }, "Source",
+                                                                  juce::StringArray { "Internal", "MIDI", "Both" }, 2));
+        const char* const muteNames[7] = { "Mute D1", "Mute D2", "Mute D3", "Mute SN", "Mute CY", "Mute CH", "Mute OH" };
+        for (int i = 0; i < 7; ++i)
+            layout.add (std::make_unique<juce::AudioParameterBool> (juce::ParameterID { kMuteIds[i], version },
+                                                                    muteNames[i], false));
         return layout;
     }
 }

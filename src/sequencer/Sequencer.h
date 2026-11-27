@@ -1,0 +1,339 @@
+// Elixir's step sequencer: 16 pattern slots of 7 tracks x 64 steps (4 bars of 16ths), locked to the
+// host's song position. Timing follows the LXR-02 firmware (sequencer.c / clockSync.c):
+//  - swing ("shuffle", 0-127) delays every odd 16th by shuffle/127 x 16/24 of a step;
+//  - probability: a step plays when a roll of 1-100 is <= its probability (0-100);
+//  - each track has its own length (polymeter); there is no separate accent, a step's velocity
+//    does that job (the GRID uses 100 for "on" and 127 for "accent").
+// Steps are placed by absolute 16th number since the song start, so a track of length L plays step
+// (n mod L): looping, jumping and pattern switching stay in time without any counters to reset.
+//
+// Pattern data is atomics so the editor can change steps while the audio thread plays them.
+// No JUCE dependency, no allocation, no locks.
+#pragma once
+
+#include <array>
+#include <atomic>
+#include <cmath>
+#include <cstdint>
+#include <limits>
+
+namespace elixir
+{
+    constexpr int kSeqTracks = 7;
+    constexpr int kSeqSteps = 64;
+    constexpr int kPatternSlots = 16;
+    constexpr uint8_t kVelocityOn = 100;
+    constexpr uint8_t kVelocityAccent = 127;
+
+    struct Pattern
+    {
+        Pattern() { clear(); }
+
+        void clear() noexcept
+        {
+            for (int t = 0; t < kSeqTracks; ++t)
+            {
+                for (int s = 0; s < kSeqSteps; ++s)
+                {
+                    velocity[t][s] = 0;
+                    probability[t][s] = 100;
+                }
+                length[t] = 16;
+            }
+            shuffle = 0;
+        }
+
+        bool isEmpty() const noexcept
+        {
+            for (int t = 0; t < kSeqTracks; ++t)
+            {
+                if (length[t] != 16)
+                    return false;
+                for (int s = 0; s < kSeqSteps; ++s)
+                    if (velocity[t][s] != 0 || probability[t][s] != 100)
+                        return false;
+            }
+            return shuffle == 0;
+        }
+
+        std::atomic<uint8_t> velocity[kSeqTracks][kSeqSteps];     // 0 = off, 1-127
+        std::atomic<uint8_t> probability[kSeqTracks][kSeqSteps];  // 0-100
+        std::atomic<uint8_t> length[kSeqTracks];                  // 1-64
+        std::atomic<uint8_t> shuffle;                             // 0-127
+    };
+
+    class Sequencer
+    {
+    public:
+        enum Source { SourceInternal = 0, SourceMidi = 1, SourceBoth = 2 };
+
+        struct Transport
+        {
+            bool playing = false;
+            double ppq = 0.0;            // quarter notes at the block's first sample
+            double ppqPerSample = 0.0;
+            bool looping = false;
+            double loopStart = 0.0, loopEnd = 0.0;
+        };
+
+        Sequencer()
+        {
+            for (auto& s : uiStep)
+                s = -1;
+        }
+
+        /** Call once per block, before run() / keyDown(). */
+        void beginBlock (const Transport& tr, int numSamples, Source src, uint32_t muteMask) noexcept
+        {
+            source = src;
+            mutes = muteMask;
+            transport = tr;
+            blockSamples = numSamples;
+
+            const bool usable = tr.playing && tr.ppqPerSample > 0.0;
+            if (! usable)
+            {
+                if (wasPlaying)
+                    stop();
+                wasPlaying = false;
+                publish();
+                return;
+            }
+
+            // continuous with the previous block? then cover from where it ended, so a step that
+            // falls between the two (rounding in the host's position) is neither lost nor doubled
+            const double tolerance = 2.0 * tr.ppqPerSample + 1.0e-9;
+            if (wasPlaying && std::abs (tr.ppq - expectedPpq) <= tolerance)
+                blockStartPpq = std::min (tr.ppq, expectedPpq);
+            else
+            {
+                blockStartPpq = tr.ppq;
+                lastFired = kNone;   // started, located or looped by the host
+            }
+
+            wrapSample = -1.0;
+            if (tr.looping && tr.loopEnd > tr.loopStart && tr.ppq < tr.loopEnd)
+            {
+                const double s = (tr.loopEnd - tr.ppq) / tr.ppqPerSample;
+                if (s < (double) numSamples)
+                    wrapSample = std::max (0.0, s);
+            }
+
+            const double rawEnd = tr.ppq + numSamples * tr.ppqPerSample;
+            expectedPpq = wrapSample >= 0.0 ? tr.loopStart + (rawEnd - tr.loopEnd) : rawEnd;
+            wasPlaying = true;
+            publish();
+        }
+
+        /** Plays every step that falls in samples [from, to) of the current block.
+            fire (sample, track, velocity) is called in time order. */
+        template <typename Fire>
+        void run (int from, int to, Fire&& fire) noexcept
+        {
+            if (! wasPlaying || to <= from)
+                return;
+
+            const double a = (double) from, b = (double) to;
+
+            if (wrapSample >= 0.0 && wrapSample < b && wrapSample >= a)
+            {
+                scan (a, wrapSample, fire);
+                lastFired = kNone;   // the host's loop restarts here
+                scan (wrapSample, b, fire);
+            }
+            else
+                scan (a, b, fire);
+            publish();
+        }
+
+        /** A slot's trigger key went down at this sample. If no pattern played the most recent step
+            and that step began within the grace window (one block, at least 20 ms), it plays now,
+            so a key that arrives a little late at a loop restart still catches the downbeat. */
+        template <typename Fire>
+        void keyDown (int slot, int sample, double sampleRate, Fire&& fire) noexcept
+        {
+            if (slot < 0 || slot >= kPatternSlots)
+                return;
+            removeHeld (slot);
+            if (numHeld < kPatternSlots)
+                held[numHeld++] = slot;
+
+            if (wasPlaying && lastFired != kNone && ! lastFiredPlayed)
+            {
+                const double q = ppqAt ((double) sample);
+                const double grace = std::max ((double) blockSamples, 0.020 * sampleRate) * transport.ppqPerSample;
+                const double dt = q - stepTime (lastFired, patterns[slot].shuffle.load (std::memory_order_relaxed));
+                if (dt >= 0.0 && dt <= grace + 1.0e-9)
+                    playStep (lastFired, sample, fire);
+            }
+            publish();
+        }
+
+        void keyUp (int slot) noexcept
+        {
+            removeHeld (slot);
+            publish();
+        }
+
+        void allKeysUp() noexcept
+        {
+            numHeld = 0;
+            publish();
+        }
+
+        /** Slot heard right now: the newest held key, else (Internal / Both) the selected slot. */
+        int playingSlot() const noexcept
+        {
+            if (numHeld > 0)
+                return held[numHeld - 1];
+            if (source != SourceMidi)
+                return selectedSlot.load (std::memory_order_relaxed);
+            return -1;
+        }
+
+        std::array<Pattern, kPatternSlots> patterns;
+        std::atomic<int> selectedSlot { 0 };
+
+        // read by the editor
+        std::atomic<int> uiPlayingSlot { -1 };   // -1 when nothing plays (stopped, or MIDI with no key)
+        std::atomic<int> uiHeldSlot { -1 };      // newest held trigger key's slot, or -1
+        std::array<std::atomic<int>, kSeqTracks> uiStep;   // step each track is on in that slot
+
+    private:
+        static constexpr int64_t kNone = std::numeric_limits<int64_t>::min();
+        static constexpr double kStep = 0.25;            // a 16th note, in quarter notes
+
+        static double stepTime (int64_t n, int shuffle) noexcept
+        {
+            double t = (double) n * kStep;
+            if ((n & 1) != 0)
+                t += (shuffle / 127.0) * (16.0 / 24.0) * kStep;   // firmware: shuffle x 16 of 24 pulses
+            return t;
+        }
+
+        /** Song position (quarter notes) at a sample of the current block, after any loop wrap. */
+        double ppqAt (double sample) const noexcept
+        {
+            if (wrapSample >= 0.0 && sample >= wrapSample)
+                return transport.loopStart + (sample - wrapSample) * transport.ppqPerSample;
+            if (sample <= 0.0)
+                return blockStartPpq;
+            return transport.ppq + sample * transport.ppqPerSample;
+        }
+
+        template <typename Fire>
+        void scan (double a, double b, Fire& fire) noexcept
+        {
+            if (b <= a)
+                return;
+            // run() never passes a range that straddles the loop wrap
+            const double qa = ppqAt (a);
+            const double qb = (wrapSample >= 0.0 && b <= wrapSample) ? transport.ppq + b * transport.ppqPerSample
+                                                                     : ppqAt (b);
+            if (qb <= qa)
+                return;
+
+            const int slot = playingSlot();
+            const int shuffle = patterns[slot >= 0 ? slot : selectedSlot.load (std::memory_order_relaxed)]
+                                    .shuffle.load (std::memory_order_relaxed);
+
+            // decide by sample position (rounded with a little slack), not by comparing positions in
+            // quarter notes, so float rounding can't push a step one sample early or across a block edge;
+            // lastFired stops a step that was already played from playing twice
+            const double slack = 1.0e-3;   // samples
+            const double early = 0.5;      // a step up to half a sample before the range still counts
+                                           // (hosts round their start position)
+            const int64_t first = (int64_t) std::floor (qa / kStep) - 1;
+            const int64_t last = (int64_t) std::floor (qb / kStep) + 1;
+            for (int64_t n = first; n <= last; ++n)
+            {
+                if (lastFired != kNone && n <= lastFired)
+                    continue;
+                const double x = a + (stepTime (n, shuffle) - qa) / transport.ppqPerSample;
+                if (x < a - early || x >= b - slack)
+                    continue;
+                playStep (n, std::max ((int) a, (int) std::floor (x + slack)), fire);
+            }
+        }
+
+        template <typename Fire>
+        void playStep (int64_t n, int sample, Fire& fire) noexcept
+        {
+            lastFired = n;
+            const int slot = playingSlot();
+            lastFiredPlayed = slot >= 0;
+            if (slot < 0)
+                return;
+
+            auto& p = patterns[(size_t) slot];
+            for (int t = 0; t < kSeqTracks; ++t)
+            {
+                const int len = std::max (1, std::min ((int) p.length[t].load (std::memory_order_relaxed), kSeqSteps));
+                const int idx = (int) (((n % len) + len) % len);
+                stepIndex[t] = idx;
+
+                if ((mutes >> t) & 1u)
+                    continue;
+                const uint8_t vel = p.velocity[t][idx].load (std::memory_order_relaxed);
+                if (vel == 0)
+                    continue;
+                const int prob = p.probability[t][idx].load (std::memory_order_relaxed);
+                if (prob < 100 && (int) (nextRandom() % 100u) + 1 > prob)
+                    continue;
+                fire (sample, t, vel);
+            }
+            stepSlot = slot;
+        }
+
+        void stop() noexcept
+        {
+            numHeld = 0;   // stopping the DAW ends pattern play
+            lastFired = kNone;
+            lastFiredPlayed = false;
+            stepSlot = -1;
+        }
+
+        void removeHeld (int slot) noexcept
+        {
+            int w = 0;
+            for (int i = 0; i < numHeld; ++i)
+                if (held[i] != slot)
+                    held[w++] = held[i];
+            numHeld = w;
+        }
+
+        void publish() noexcept
+        {
+            const int playing = wasPlaying ? playingSlot() : -1;
+            uiPlayingSlot.store (playing, std::memory_order_relaxed);
+            uiHeldSlot.store (numHeld > 0 ? held[numHeld - 1] : -1, std::memory_order_relaxed);
+            for (int t = 0; t < kSeqTracks; ++t)
+                uiStep[(size_t) t].store (playing >= 0 && playing == stepSlot ? stepIndex[t] : -1,
+                                          std::memory_order_relaxed);
+        }
+
+        uint32_t nextRandom() noexcept
+        {
+            rng ^= rng << 13;
+            rng ^= rng >> 17;
+            rng ^= rng << 5;
+            return rng;
+        }
+
+        Source source = SourceBoth;
+        uint32_t mutes = 0;
+        Transport transport;
+        int blockSamples = 0;
+        bool wasPlaying = false;
+        double expectedPpq = 0.0;
+        double blockStartPpq = 0.0;
+        double wrapSample = -1.0;
+        int64_t lastFired = kNone;
+        bool lastFiredPlayed = false;
+        std::array<int, kPatternSlots> held {};
+        int numHeld = 0;
+        std::array<int, kSeqTracks> stepIndex {};
+        int stepSlot = -1;
+        uint32_t rng = 0x2545F491u;
+    };
+}

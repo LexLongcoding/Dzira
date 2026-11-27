@@ -16,15 +16,16 @@ namespace
 }
 
 ElixirEditor::ElixirEditor (ElixirProcessor& p)
-    : AudioProcessorEditor (p), noteMap (p), generic (p)
+    : AudioProcessorEditor (p), noteMap (p), sequencer (p), generic (p)
 {
     icon = juce::Drawable::createFromImageData (BinaryData::elixiricon_svg,
                                                 BinaryData::elixiricon_svgSize);
     addAndMakeVisible (noteMap);
+    addAndMakeVisible (sequencer);
     addAndMakeVisible (generic);
     setResizable (true, true);
-    setResizeLimits (560, 400, 2000, 2000);
-    setSize (680, 820);
+    setResizeLimits (720, 700, 2400, 2400);
+    setSize (800, 960);
 }
 
 void ElixirEditor::paint (juce::Graphics& g)
@@ -50,5 +51,6 @@ void ElixirEditor::resized()
 {
     auto area = getLocalBounds().withTrimmedTop (kHeaderHeight);
     noteMap.setBounds (area.removeFromTop (100));
+    sequencer.setBounds (area.removeFromTop (390).withTrimmedTop (4));
     generic.setBounds (area.withTrimmedTop (6));
 }

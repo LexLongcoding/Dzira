@@ -24,5 +24,9 @@ namespace elixir
     /** IDs of the panel's VOLUME faders: 6 voices, then MAIN. */
     extern const char* const kFaderIds[7];
 
+    /** Sequencer: SOURCE switch (Internal / MIDI / Both) and one mute per track. */
+    extern const char* const kSourceId;
+    extern const char* const kMuteIds[7];
+
     juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout();
 }

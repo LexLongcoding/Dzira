@@ -42,6 +42,10 @@ add_executable(elixir_render tools/render/elixir_render.cpp ${ELIXIR_ENGINE_SOUR
 target_include_directories(elixir_render PRIVATE src)
 target_compile_definitions(elixir_render PRIVATE ELIXIR_EMULATE_X86_CASTS=1)
 
+# Sequencer timing tests (pretend DAW: play, loop, jitter, late keys). Run build/Release/elixir_seqtest.exe
+add_executable(elixir_seqtest tools/seqtest/seqtest.cpp)
+target_include_directories(elixir_seqtest PRIVATE src)
+
 # --- The plugin ---------------------------------------------------------------
 juce_add_plugin(Elixir
     PRODUCT_NAME             "Elixir"
@@ -69,6 +73,7 @@ target_sources(Elixir PRIVATE
     src/plugin/PluginProcessor.cpp
     src/ui/PluginEditor.cpp
     src/ui/NoteMapPanel.cpp
+    src/ui/SequencerPanel.cpp
 )
 
 target_include_directories(Elixir PRIVATE src)
