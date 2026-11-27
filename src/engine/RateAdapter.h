@@ -1,0 +1,44 @@
+// Runs the engine at the host's sample rate when that is 44.1 kHz (it then matches the hardware
+// to within 0.3 dB), and otherwise at the hardware's own 44,140 Hz with a windowed-sinc resampler,
+// because the LXR's digital character (aliasing in its FM and noise) depends on that rate.
+#pragma once
+
+#include "engine/SoundEngine.h"
+
+#include <vector>
+
+namespace elixir
+{
+    class RateAdapter
+    {
+    public:
+        void prepare (double hostRate);
+
+        /** Trigger a track at the current output position (sample-accurate in both modes). */
+        void trigger (int track, uint8_t velocity) noexcept;
+
+        void render (float* left, float* right, int n) noexcept;
+
+        /** Latency added by the resampler, in host samples (0 when running natively). */
+        int getLatencySamples() const noexcept { return latency; }
+        bool isResampling() const noexcept { return resampling; }
+
+        SoundEngine engine;
+
+    private:
+        static constexpr int kHalfTaps = 32;      // filter half-length, in engine samples
+        static constexpr int kPhases = 512;
+        static constexpr int kRing = 4096;        // engine-sample history (power of two)
+
+        void generateUpTo (int64_t count) noexcept;   // make engine samples [0, count) available
+        float tap (int phase, int k) const noexcept { return table[(size_t) (phase * 2 * kHalfTaps + k)]; }
+
+        bool resampling = false;
+        int latency = 0;
+        double step = 1.0;              // engine samples per host sample
+        int64_t outCount = 0;           // host samples produced
+        int64_t inCount = 0;            // engine samples generated
+        std::vector<float> table;       // (kPhases + 1) x (2 * kHalfTaps)
+        std::vector<float> ringL, ringR;
+    };
+}

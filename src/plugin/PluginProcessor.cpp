@@ -1,18 +1,31 @@
 #include "plugin/PluginProcessor.h"
 #include "ui/PluginEditor.h"
 
+namespace
+{
+    const char* const kNoteMapTag = "NoteMap";
+    const char* const kTrackKeys[elixir::NumTracks] = { "d1", "d2", "d3", "sn", "cy", "ch", "oh" };
+}
+
 ElixirProcessor::ElixirProcessor()
     : AudioProcessor (BusesProperties().withOutput ("Main", juce::AudioChannelSet::stereo(), true)),
       parameters (*this, nullptr, "ElixirState", elixir::createParameterLayout())
 {
-    for (const auto& spec : elixir::drum1Params())
+    for (const auto& spec : elixir::soundParams())
         rawParams.push_back (parameters.getRawParameterValue (spec.id));
     sentValues.assign (rawParams.size(), -1);
+
+    for (size_t i = 0; i < faders.size(); ++i)
+        faders[i] = parameters.getRawParameterValue (elixir::kFaderIds[i]);
+
+    for (int t = 0; t < elixir::NumTracks; ++t)
+        trackNotes[(size_t) t] = kDefaultNotes[t];
 }
 
 void ElixirProcessor::prepareToPlay (double sampleRate, int)
 {
-    engine.prepare (sampleRate);
+    adapter.prepare (sampleRate);
+    setLatencySamples (adapter.getLatencySamples());
     std::fill (sentValues.begin(), sentValues.end(), -1);   // re-send everything
     applyParameters();
 }
@@ -25,16 +38,20 @@ bool ElixirProcessor::isBusesLayoutSupported (const BusesLayout& layouts) const
 
 void ElixirProcessor::applyParameters() noexcept
 {
-    const auto& specs = elixir::drum1Params();
+    auto& engine = adapter.engine;
+    const auto& specs = elixir::soundParams();
     for (size_t i = 0; i < specs.size(); ++i)
     {
         const int value = (int) std::lround (rawParams[i]->load (std::memory_order_relaxed));
         if (value != sentValues[i])
         {
             sentValues[i] = value;
-            engine.drum1.setParam (specs[i].param, value);
+            engine.setParam (specs[i].par, value);
         }
     }
+
+    for (int v = 0; v < elixir::SoundEngine::kNumVoices; ++v)
+        engine.setFader (v, faders[(size_t) v]->load (std::memory_order_relaxed));
 }
 
 void ElixirProcessor::renderSegment (juce::AudioBuffer<float>& buffer, int start, int end) noexcept
@@ -47,43 +64,57 @@ void ElixirProcessor::renderSegment (juce::AudioBuffer<float>& buffer, int start
 
     if (right != nullptr)
     {
-        engine.render (left, right, end - start);
+        adapter.render (left, right, end - start);
+        return;
     }
-    else
+
+    float tmp[512];
+    for (int pos = 0; pos < end - start; pos += 512)
     {
-        float tmp[512];
-        for (int pos = 0; pos < end - start; pos += 512)
-        {
-            const int n = std::min (512, end - start - pos);
-            engine.render (left + pos, tmp, n);
-            for (int i = 0; i < n; ++i)
-                left[pos + i] = 0.5f * (left[pos + i] + tmp[i]);
-        }
+        const int n = std::min (512, end - start - pos);
+        adapter.render (left + pos, tmp, n);
+        for (int i = 0; i < n; ++i)
+            left[pos + i] = 0.5f * (left[pos + i] + tmp[i]);
     }
 }
 
 void ElixirProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi)
 {
     juce::ScopedNoDenormals noDenormals;
+
+    if (auto* host = getPlayHead())
+        if (auto pos = host->getPosition())
+            if (auto bpm = pos->getBpm())
+                adapter.engine.setBpm ((float) *bpm);
+
     applyParameters();
 
-    // Render up to each MIDI event, so hits land on the exact sample.
+    // Render up to each note, so hits land on the exact sample.
     int pos = 0;
     for (const auto metadata : midi)
     {
         const auto msg = metadata.getMessage();
-        if (msg.isNoteOn() && msg.getNoteNumber() == kDrum1Note)
-        {
-            const int at = juce::jlimit (pos, buffer.getNumSamples(), metadata.samplePosition);
-            renderSegment (buffer, pos, at);
-            pos = at;
-            engine.triggerDrum1 (msg.getVelocity());
-        }
+        if (! msg.isNoteOn())
+            continue;
+
+        const int at = juce::jlimit (pos, buffer.getNumSamples(), metadata.samplePosition);
+        renderSegment (buffer, pos, at);
+        pos = at;
+
+        for (int t = 0; t < elixir::NumTracks; ++t)
+            if (msg.getNoteNumber() == trackNotes[(size_t) t].load())
+                adapter.trigger (t, msg.getVelocity());
     }
     renderSegment (buffer, pos, buffer.getNumSamples());
 
-    for (int ch = 2; ch < buffer.getNumChannels(); ++ch)
-        buffer.clear (ch, 0, buffer.getNumSamples());
+    const float main = faders[6]->load (std::memory_order_relaxed);
+    for (int ch = 0; ch < buffer.getNumChannels(); ++ch)
+    {
+        if (ch < 2)
+            buffer.applyGain (ch, 0, buffer.getNumSamples(), main);
+        else
+            buffer.clear (ch, 0, buffer.getNumSamples());
+    }
 }
 
 juce::AudioProcessorEditor* ElixirProcessor::createEditor()
@@ -93,15 +124,30 @@ juce::AudioProcessorEditor* ElixirProcessor::createEditor()
 
 void ElixirProcessor::getStateInformation (juce::MemoryBlock& destData)
 {
-    if (auto xml = parameters.copyState().createXml())
+    auto state = parameters.copyState();
+
+    juce::ValueTree notes (kNoteMapTag);
+    for (int t = 0; t < elixir::NumTracks; ++t)
+        notes.setProperty (kTrackKeys[t], getTrackNote (t), nullptr);
+    state.removeChild (state.getChildWithName (kNoteMapTag), nullptr);
+    state.appendChild (notes, nullptr);
+
+    if (auto xml = state.createXml())
         copyXmlToBinary (*xml, destData);
 }
 
 void ElixirProcessor::setStateInformation (const void* data, int sizeInBytes)
 {
-    if (auto xml = getXmlFromBinary (data, sizeInBytes))
-        if (xml->hasTagName (parameters.state.getType()))
-            parameters.replaceState (juce::ValueTree::fromXml (*xml));
+    auto xml = getXmlFromBinary (data, sizeInBytes);
+    if (xml == nullptr || ! xml->hasTagName (parameters.state.getType()))
+        return;
+
+    auto state = juce::ValueTree::fromXml (*xml);
+    const auto notes = state.getChildWithName (kNoteMapTag);
+    for (int t = 0; t < elixir::NumTracks; ++t)
+        setTrackNote (t, notes.isValid() ? (int) notes.getProperty (kTrackKeys[t], kDefaultNotes[t]) : kDefaultNotes[t]);
+
+    parameters.replaceState (state);
 }
 
 // JUCE calls this to create the plugin.

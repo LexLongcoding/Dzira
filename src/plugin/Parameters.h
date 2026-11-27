@@ -1,24 +1,28 @@
 #pragma once
 
-#include "engine/DrumVoice.h"
+#include "engine/FirmwareParams.h"
 #include <juce_audio_processors/juce_audio_processors.h>
 
 namespace elixir
 {
+    /** One DAW parameter that maps to one firmware sound parameter. */
     struct ParamSpec
     {
         enum Kind { Int, Choice, Toggle };
 
-        DrumParam param;
-        const char* id;          // stable ID: never rename, DAW projects store it
-        const char* name;
+        uint16_t par;               // firmware parameter number (FirmwareParams.h)
+        juce::String id;            // stable ID: never rename, DAW projects store it
+        juce::String name;
         Kind kind;
-        int defaultValue;        // firmware 0-127 value, or choice index
-        const char* choices;     // '|' separated, for Choice
+        int defaultValue;           // firmware value (0-127, or choice index / target index)
+        juce::StringArray choices;
     };
 
-    /** Drum 1 parameters. Defaults come from the firmware's init kit (initKit.c). */
-    const std::vector<ParamSpec>& drum1Params();
+    /** Every sound parameter, voice by voice. Defaults come from the firmware's init kit. */
+    const std::vector<ParamSpec>& soundParams();
+
+    /** IDs of the panel's VOLUME faders: 6 voices, then MAIN. */
+    extern const char* const kFaderIds[7];
 
     juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout();
 }

@@ -1,29 +1,10 @@
-// Port of DrumVoice.c (plus the Drum 1-3 cases of midiParser_ccHandler) from the LXR-02 firmware
-// (GPL-3.0-only), Copyright (C) 2012-2026 Erica Synths.
+// Port of DrumVoice.c from the LXR-02 firmware (GPL-3.0-only), Copyright (C) 2012-2026 Erica Synths.
 #include "engine/DrumVoice.h"
 #include <cassert>
 
 namespace elixir
 {
     using namespace fw;
-
-    namespace
-    {
-        constexpr float kFilterShaper = -0.9f;   // FILTER_SHAPER in globals.h
-
-        /** valueShaperF2F() from valueShaper.h: the knob curve. */
-        float valueShaper (float val, float shape) noexcept
-        {
-            const float k = 2 * shape / (1.0001f - shape);
-            return ((1 + k) * val / (1 + k * std::fabs (val)));
-        }
-
-        /** One-pole coefficient 0.01 at 44,140 Hz, adjusted so the smoothing time is the same. */
-        float smootherCoef (float rateRatio) noexcept
-        {
-            return rateRatio == 1.f ? 0.01f : (float) (1.0 - std::pow (0.99, (double) rateRatio));
-        }
-    }
 
     DrumVoice::DrumVoice()
     {
@@ -34,67 +15,15 @@ namespace elixir
         distortion.setShape (0.f);
     }
 
-    void DrumVoice::prepare (double newRate) noexcept
+    void DrumVoice::prepare (const RateInfo& r) noexcept
     {
-        sampleRate = (float) newRate;
-        rateRatio = kFirmwareRate / sampleRate;
-        if (std::fabs (rateRatio - 1.f) < 1.0e-6f)
-            rateRatio = 1.f;
-
-        filter.setRateRatio (rateRatio);
-
-        const float r = smootherCoef (rateRatio);
-        faderFilter.r = mixerVolFilter.r = distortion.smoother.r = r;
-    }
-
-    void DrumVoice::setParam (DrumParam p, int value) noexcept
-    {
-        const auto itg = (uint8_t) std::clamp (value, 0, 127);
-        const float flt = itg / 127.f;
-
-        switch (p)
-        {
-            case DrumParam::OscWave:       osc.waveform = itg; break;
-            case DrumParam::Coarse:        osc.setCoarse (itg); break;
-            case DrumParam::Fine:          osc.setFine (itg); break;
-            case DrumParam::Pwm:           pwm = flt; break;
-
-            case DrumParam::Attack:        ampEg.setAttack (itg); break;
-            case DrumParam::Decay:         ampEg.setDecay (itg); break;
-            case DrumParam::AmpSlope:      ampEg.setSlope (itg); break;
-
-            case DrumParam::PitchDecay:    pitchEg.setDecay (itg); break;
-            case DrumParam::PitchSlope:    pitchEg.setSlope (itg); break;
-            case DrumParam::PitchAmount:   egPitchModAmount = flt * flt * 32; break;   // calcPitchModAmount
-            case DrumParam::VeloToVolume:  volumeMod = itg != 0; break;
-
-            case DrumParam::FmAmount:      fmModAmount = flt; break;
-            case DrumParam::FmFreq:        modOsc.setCoarse (itg); break;
-            case DrumParam::ModWave:       modOsc.waveform = itg; break;
-            case DrumParam::MixMode:       mixOscs = itg != 0; break;
-
-            case DrumParam::ClickWave:     transient.setWaveform (itg); break;
-            case DrumParam::ClickVolume:   transient.volume = flt; break;
-            case DrumParam::ClickFreq:     transient.pitch = 1.f + ((itg / 33.9f) - 0.75f); break;
-
-            case DrumParam::FilterCutoff:  filter.setCutoff (valueShaper (flt, kFilterShaper)); break;
-            case DrumParam::FilterReso:    filter.setReso (flt); break;
-            case DrumParam::FilterType:    filterType = (uint8_t) (itg + 1); break;
-            case DrumParam::FilterDrive:   filter.setDrive (flt); break;
-
-            case DrumParam::Volume:        vol = flt; break;
-            case DrumParam::Pan:           pan = itg; break;
-            case DrumParam::SampleRate:    decimationRate = valueShaper (flt, -0.7f); break;
-            case DrumParam::Drive:         distortion.setShape (flt); break;
-
-            case DrumParam::NumParams:     break;
-        }
+        rate = r;
+        filter.setRateRatio (r.ratio);
+        faderFilter.r = mixerVolFilter.r = distortion.smoother.r = smootherCoef (0.01f, r);
     }
 
     void DrumVoice::trigger (uint8_t velocity, uint8_t note) noexcept
     {
-        // TODO (Milestone 4): LFO retrigger and velocity modulation target.
-
         float offset = 1;
         if (transient.waveform == Transient::Offset)
             offset -= transient.volume;
@@ -124,7 +53,6 @@ namespace elixir
         snapEg.trigger();
         filter.reset();
 
-        // Drum_updatePan()
         panL = std::sqrt ((127 - pan) / 127.f);
         panR = std::sqrt (pan / 127.f);
     }
@@ -147,8 +75,7 @@ namespace elixir
 
         if (ampEg.attack == 1 && (ampEg.state == SlopeEg::Attack || ampEg.state == SlopeEg::Repeat))
         {
-            // attack set to 0: no interpolation
-            ampFilterInput = ampEg.tick();
+            ampFilterInput = ampEg.tick();     // attack set to 0: no interpolation
             lastGain = ampFilterInput;
         }
         else
@@ -157,11 +84,11 @@ namespace elixir
             ampFilterInput = ampEg.tick();
         }
 
-        osc.updatePhaseInc (sampleRate);
-        modOsc.updatePhaseInc (sampleRate);
+        osc.updatePhaseInc (rate.sampleRate);
+        modOsc.updatePhaseInc (rate.sampleRate);
     }
 
-    void DrumVoice::renderPiece (int16_t* buf, int start, int n) noexcept
+    void DrumVoice::renderPiece (int16_t* buf, int start, int n, Rng& rng) noexcept
     {
         int16_t modBuf[1024];
         assert (n <= 1024);
@@ -179,7 +106,7 @@ namespace elixir
             osc.renderFm (modBuf, buf, n, 1.0f, pwm, rng);
         }
 
-        transient.render (modBuf, n, rateRatio);
+        transient.render (modBuf, n, rate.ratio);
         for (int i = 0; i < n; ++i)
             buf[i] = qadd16 (buf[i], modBuf[i]);
 

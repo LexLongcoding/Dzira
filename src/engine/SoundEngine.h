@@ -1,45 +1,84 @@
-// The engine: schedules firmware "ticks" (64 samples at 44,140 Hz) at any host sample rate and
-// mixes the voices, following mixer.c from the LXR-02 firmware (GPL-3.0-only),
-// Copyright (C) 2012-2026 Erica Synths.
+// The engine: all six LXR-02 voices, LFOs, velocity modulation and the mixer, following mixer.c and
+// midiParser_ccHandler() from the LXR-02 firmware (GPL-3.0-only), Copyright (C) 2012-2026 Erica Synths.
+//
+// Parameters use the firmware's numbering (FirmwareParams.h) and 0-127 values, exactly like the
+// hardware's knobs, kits and modulation targets.
 #pragma once
 
-#include "engine/DrumVoice.h"
+#include "engine/FirmwareParams.h"
+#include "engine/Lfo.h"
+#include "engine/OtherVoices.h"
+
+#include <array>
 
 namespace elixir
 {
+    /** The 7 sequencer tracks / trigger sources. CH and OH both play the HiHat voice. */
+    enum Track : int { TrackD1, TrackD2, TrackD3, TrackSN, TrackCY, TrackCH, TrackOH, NumTracks };
+
     class SoundEngine
     {
     public:
+        static constexpr int kNumVoices = 6;
         static constexpr int kMaxTickLength = 1024;
+
+        SoundEngine();
 
         void prepare (double sampleRate) noexcept;
 
-        /** Trigger Drum 1. Ends the current tick early so the hit starts exactly here. */
-        void triggerDrum1 (uint8_t velocity) noexcept;
+        /** Tempo for synced LFOs. */
+        void setBpm (float bpm) noexcept;
 
-        /** Render n stereo samples, -1..1. */
+        /** Set a sound parameter (firmware number, 0-127), like turning a knob on the hardware. */
+        void setParam (uint16_t par, int value) noexcept;
+        int getParam (uint16_t par) const noexcept { return knobs[par]; }
+
+        /** Load every parameter from a kit (e.g. fwp::kInitKit). */
+        void loadKit (const uint8_t* kit) noexcept;
+
+        /** Trigger a track. Ends the current tick early so the hit lands on this exact sample. */
+        void trigger (int track, uint8_t velocity) noexcept;
+
+        /** Render n stereo samples as -1..1 floats (main output). */
         void render (float* left, float* right, int n) noexcept;
 
-        /** Render the voice's raw 16-bit mono output, before the sample-rate reducer and pan
-            (used by the reference comparison tool). */
-        void renderRawDrum1 (int16_t* out, int n) noexcept;
+        /** Render the firmware's 16-bit stereo output (used by the comparison tool). */
+        void render16 (int16_t* left, int16_t* right, int n) noexcept;
 
-        DrumVoice drum1;
-
-        /** PAR_VOICE_DECIMATION_ALL: global sample-rate reducer, 1 = full rate. */
-        float globalDecimation = 1.f;
+        /** Per-voice VOLUME faders on the panel (0-1). */
+        void setFader (int voice, float v) noexcept;
 
     private:
+        void applyParam (uint16_t par, uint8_t itg, float flt, bool isModulator) noexcept;
         void startTick() noexcept;
-        void decimate (int16_t* buf, int n) noexcept;
+        void modulate (uint16_t dest, float amount, float value) noexcept;
+        void renderVoice (int v, int16_t* buf, int n) noexcept;
+        void decimate (int v, int16_t* buf, int n) noexcept;
+        Lfo& lfo (int v) noexcept { return lfos[(size_t) v]; }
+
+        DrumVoice drums[3];
+        SnareVoice snare;
+        MetalVoice cymbal { false };
+        MetalVoice hihat { true };
+
+        std::array<Lfo, kNumVoices> lfos;
+        std::array<float, kNumVoices> veloAmount {};     // velocityModulators[].amount
+        std::array<float, kNumVoices> veloLastVal {};    // velocityModulators[].lastVal
+        std::array<uint16_t, 2 * kNumVoices> lastDest {}; // targets modulated in the previous tick
+
+        std::array<uint8_t, fwp::kNumSoundParams> knobs {};
+        std::array<float, kNumVoices + 1> decimationRate {};   // [6] = all voices
+        std::array<float, kNumVoices> decimationCount {};
+        std::array<int16_t, kNumVoices> heldSample {};
+        std::array<uint8_t, kNumVoices> audioOut {};           // routing, for multi-out later
+
+        fw::Rng rng;
+        RateInfo rate;
+        float bpm = 120.f;
 
         double samplesPerTick = fw::kBlockSize;
         double tickCarry = 0.0;
         int tickLength = 0;
         int tickPos = 0;
-        float rateRatio = 1.f;
-
-        float decimationCount = 0.f;
-        int16_t heldSample = 0;
     };
 }

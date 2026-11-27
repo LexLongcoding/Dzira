@@ -21,6 +21,16 @@ large structural changes, and keep the plugin building after every step.
      Default map is General MIDI: D1 kick 36, D2 tom 50, D3 perc 54, Snare 38, Clap 39,
      Closed hat 42, Open hat 46. The map is user-editable, and velocity drives accent.
    - A SOURCE switch picks Internal / MIDI / Both.
+   - **Pattern play by trigger keys** (like the owner's Bassline YF-21,
+     github.com/LexLongcoding/BasslineYF21, see its release notes v0.1.1–v0.1.4): each pattern
+     slot has its own trigger key (unique: taking another slot's key swaps them; LEARN by playing
+     the key; right-click Learn / Reset all; saved with the project). Holding a key plays that slot
+     in sync with the host; stopping the DAW ends it; the GRID follows the playing slot. Other keys
+     play voices through the drum map. Carry over YF-21's fixes: a step that began up to one block
+     earlier still plays when the key arrives late at a loop restart; wrap exactly at the host's
+     loop end; every note-off undoes exactly what its note-on did. Default slot keys must not
+     overlap the drum-map notes (YF-21's C0–D#1 would clash with GM 36/38/39).
+     One 128-entry note table maps each MIDI note to: voice trigger, pattern slot, or nothing.
 3. **Interface:** two views, matching the design canvas:
    - **PANEL:** follows the hardware's control names. All buttons are round with lit
      states, and labels are printed below them, like the hardware.
@@ -125,6 +135,16 @@ Elixir/
     early so hits are sample-accurate. 16-bit int buffers and ARM float→int rules
     (`FirmwareCompat.h`) are kept on purpose.
   - Elixir default differs from init kit: Velocity > Volume is ON.
+- [x] Milestone 4: All voices (Nov 26 2026). Drum 1-3, Snare, Cymbal, HiHat (CH/OH choke), per-voice
+  LFO, velocity modulation, sample-rate reducer, pan; ~200 automatable params (IDs `<d1|d2|d3|sn|cy|hh>_*`,
+  `glob_srr`, `fader_*`) + 7 VOLUME faders; GM note map saved in state (`NoteMap` child, no UI yet).
+  Engine uses firmware parameter numbers (`FirmwareParams.h`, generated) and a port of
+  `midiParser_ccHandler` (`SoundEngine::applyParam`). Reference harness now runs the firmware's own
+  ccHandler, modulation and LFO code: 39/39 cases match (33 bit-identical).
+  - Sample rates (owner's choice): native at 44.1 kHz; at any other rate the engine runs at 44,140 Hz
+    and `RateAdapter` resamples (Kaiser sinc, 64 taps, ~0.7 ms latency reported to the host),
+    because the LXR's aliasing character depends on 44,140 Hz.
+  - Not yet: FX bus, multi-out routing (`PAR_AUDIO_OUT*` stored only), note-map UI.
 - Firmware: `third_party/lxr02-firmware` = github.com/erica-synths/lxr-desktop-app (submodule).
   License **GPL-3.0-only** plus section 7 terms: no use of "Erica Synths"/"LXR"/"LXR-02" names
   or logos implying affiliation (truthful compatibility statements OK); modified versions must be

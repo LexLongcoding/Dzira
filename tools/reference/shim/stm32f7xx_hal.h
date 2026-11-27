@@ -9,6 +9,7 @@
 #include <math.h>
 
 #define I2S_AUDIOFREQ_44K 44100u
+#define __fp16 _Float16   /* ARM half float; only used by reverb buffers */
 
 /* ARM DSP intrinsics, emulated */
 static inline int32_t shim_sat16 (int32_t v) { return v > 32767 ? 32767 : (v < -32768 ? -32768 : v); }

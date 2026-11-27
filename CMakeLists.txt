@@ -28,7 +28,9 @@ set(ELIXIR_ENGINE_SOURCES
     src/engine/Oscillator.cpp
     src/engine/ResonantFilter.cpp
     src/engine/DrumVoice.cpp
+    src/engine/OtherVoices.cpp
     src/engine/SoundEngine.cpp
+    src/engine/RateAdapter.cpp
 )
 
 add_library(elixir_engine STATIC ${ELIXIR_ENGINE_SOURCES})

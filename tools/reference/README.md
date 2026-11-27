@@ -39,6 +39,11 @@ python tools/reference/check_rates.py build/compare 44100 48000 96000
   pushes the phase one way.
 - GCC on the real chip may fuse some multiply-adds (FMA), which can change the last bit of some
   results. Bit-exactness with the hardware itself can't be guaranteed, only with its code.
-- Results on Nov 26 2026 (Drum 1): 22 of 22 cases match (21 bit-identical, the noise case
-  differs in 2 samples by ±2). At 44.1/48/96 kHz, pitch is unchanged and level stays within
-  0.4 dB, apart from moments of very fast change in heavily clipped sounds.
+- The reference now runs the whole firmware engine: all voices, `lfo.c`, `modulationNode.c`,
+  `ParameterArray.c` and `midiParser_ccHandler()` (copied out of `MidiParser.c` at build time by
+  `extract_cchandler.py`). Parameters are set through the firmware's own handler.
+- Results on Nov 26 2026 (Milestone 4): 39 of 39 cases match (33 bit-identical, the rest within
+  ±2 of 32,768). Through `RateAdapter` at 48/96 kHz the audible band (below 18 kHz) matches the
+  44,140 Hz output within 0.2 dB; at native 44.1 kHz within 0.3 dB.
+- A free-running LFO lands up to one 1.45 ms step differently relative to a hit when the
+  timing grid shifts, so LFO-heavy cases (e.g. `lfo_wave`) differ between sample rates.

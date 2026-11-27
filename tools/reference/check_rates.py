@@ -17,9 +17,10 @@ SECONDS = 0.6          # compare the first 0.6 s after the hit
 
 
 def load(path):
+    """Left channel of a raw 16-bit stereo file."""
     a = array.array("h")
     a.frombytes(path.read_bytes())
-    return a
+    return a[0::2]
 
 
 def windows(data, rate):

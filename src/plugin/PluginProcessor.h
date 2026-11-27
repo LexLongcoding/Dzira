@@ -1,14 +1,16 @@
 #pragma once
 
-#include "engine/SoundEngine.h"
+#include "engine/RateAdapter.h"
 #include "plugin/Parameters.h"
 #include <juce_audio_processors/juce_audio_processors.h>
 
-// Milestone 3: Drum 1 (kick) plays from MIDI note 36. The other voices come in Milestone 4.
+// Milestone 4: all six voices on seven MIDI notes (General MIDI drum map, saved with the project),
+// LFOs and velocity modulation. The internal sequencer arrives in Milestone 5.
 class ElixirProcessor final : public juce::AudioProcessor
 {
 public:
-    static constexpr int kDrum1Note = 36;   // General MIDI bass drum
+    /** Default note for each track: D1 kick, D2 tom, D3 perc, SN snare, CY clap, CH, OH. */
+    static constexpr int kDefaultNotes[elixir::NumTracks] = { 36, 50, 54, 38, 39, 42, 46 };
 
     ElixirProcessor();
     ~ElixirProcessor() override = default;
@@ -37,15 +39,21 @@ public:
     void getStateInformation (juce::MemoryBlock& destData) override;
     void setStateInformation (const void* data, int sizeInBytes) override;
 
+    /** MIDI note that triggers each track (editable in the UI later; saved with the project). */
+    int getTrackNote (int track) const noexcept { return trackNotes[(size_t) track].load(); }
+    void setTrackNote (int track, int note) noexcept { trackNotes[(size_t) track] = juce::jlimit (0, 127, note); }
+
     juce::AudioProcessorValueTreeState parameters;
 
 private:
     void applyParameters() noexcept;
     void renderSegment (juce::AudioBuffer<float>& buffer, int start, int end) noexcept;
 
-    elixir::SoundEngine engine;
+    elixir::RateAdapter adapter;
     std::vector<std::atomic<float>*> rawParams;
     std::vector<int> sentValues;
+    std::array<std::atomic<float>*, 7> faders {};
+    std::array<std::atomic<int>, elixir::NumTracks> trackNotes;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (ElixirProcessor)
 };

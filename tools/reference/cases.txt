@@ -1,30 +1,60 @@
-# Drum 1 test cases, rendered by both the original firmware code (lxr_reference) and the Elixir
-# port (elixir_render) at 44,140 Hz, then compared by compare.py.
-# Each case starts from the "defaults" line (the firmware init kit), then applies its own values.
-# Keys: osc_wave coarse fine pwm attack decay amp_slope pitch_decay pitch_slope pitch_amount
-#       velo_vol fm_amount fm_freq mod_wave mix_mode click_wave click_volume click_freq
-#       cutoff reso filter_type filter_drive volume pan drive velocity
-defaults osc_wave=0 coarse=31 fine=63 pwm=0 attack=0 decay=21 amp_slope=46 pitch_decay=26 pitch_slope=22 pitch_amount=44 velo_vol=1 fm_amount=0 fm_freq=0 mod_wave=0 mix_mode=0 click_wave=0 click_volume=0 click_freq=0 cutoff=127 reso=0 filter_type=0 filter_drive=0 volume=127 pan=63 drive=63 velocity=127
+# Test cases rendered by both the original firmware engine (lxr_reference) and Elixir's port
+# (elixir_render) at 44,140 Hz, then compared by compare.py. Output is the full stereo mix.
+#
+# Every case starts from the firmware's init kit. Format:
+#   name  track=N [velocity=V] [hit2=track:block:velocity] [PAR_NAME=value ...]
+# Tracks: 0 D1, 1 D2, 2 D3, 3 SN, 4 CY, 5 CH, 6 OH. hit2 triggers a second hit at that block
+# (64 samples per block). LFO/velocity targets are indices into kModTargets (FirmwareParams.h).
 
-init_kick
-soft_velocity        velocity=40
-fm_sine              fm_amount=90 fm_freq=55
-fm_saw_carrier       osc_wave=2 fm_amount=70 fm_freq=43 mod_wave=1
-mix_tri_square       mix_mode=1 osc_wave=1 mod_wave=3 fm_amount=50 fm_freq=50
-saw_lp_reso          osc_wave=2 coarse=40 cutoff=70 reso=110 filter_drive=40
-square_hp            osc_wave=3 coarse=45 cutoff=60 reso=60 filter_type=1
-bandpass             osc_wave=2 cutoff=80 reso=90 filter_type=2
-notch                osc_wave=2 cutoff=80 reso=90 filter_type=4
-peak                 osc_wave=2 cutoff=80 reso=90 filter_type=5
-naive_2pole          osc_wave=2 cutoff=50 reso=100 filter_type=6
-pwm_osc              osc_wave=5 pwm=40 coarse=48 decay=50
-noise_osc            osc_wave=4 coarse=100 decay=30 cutoff=90
-snap_click           click_wave=0 click_volume=100 click_freq=60
-offset_click         click_wave=1 click_volume=80
-sample_click_1       click_wave=2 click_volume=127 click_freq=34
-sample_click_7       click_wave=8 click_volume=100 click_freq=80
-long_attack          attack=60 decay=70 amp_slope=90
-slow_pitch           pitch_decay=80 pitch_amount=100 pitch_slope=100
-heavy_drive          drive=127 filter_drive=127
-no_drive             drive=0
-low_volume           volume=30 velo_vol=0
+# --- each trigger with the init kit
+d1_init      track=0
+d2_init      track=1
+d3_init      track=2
+sn_init      track=3
+cy_init      track=4
+ch_init      track=5
+oh_init      track=6
+
+# --- Drum voice
+d1_fm        track=0 PAR_FMAMNT1=90 PAR_FM_FREQ1=55
+d1_fm_saw    track=0 PAR_OSC_WAVE_DRUM1=2 PAR_FMAMNT1=70 PAR_FM_FREQ1=43 PAR_MOD_WAVE_DRUM1=1
+d1_mix       track=0 PAR_MIX_MOD_1=1 PAR_OSC_WAVE_DRUM1=1 PAR_MOD_WAVE_DRUM1=3 PAR_FMAMNT1=50 PAR_FM_FREQ1=50
+d2_reso      track=1 PAR_OSC_WAVE_DRUM2=2 PAR_FILTER_FREQ_2=70 PAR_RESO_2=110 PAR_FILTER_DRIVE_2=40
+d3_click     track=2 PAR_TRANS3_WAVE=5 PAR_TRANS3_VOL=120 PAR_TRANS3_FREQ=60
+d3_pwm       track=2 PAR_OSC_WAVE_DRUM3=5 PAR_PWM_3=40 PAR_VELOD3=60
+
+# --- Snare
+sn_soft      track=3 velocity=50 PAR_VOLUME_MOD_ON_OFF4=1
+sn_clap      track=3 PAR_REPEAT4=4 PAR_VELOA4=40 PAR_MIX1=110 PAR_FILTER_TYPE_4=2 PAR_FILTER_FREQ_4=80
+sn_tone      track=3 PAR_MIX1=10 PAR_MODAMNT4=60 PAR_OSC_WAVE_SNARE=2 PAR_MOD_EG4=40
+sn_noise     track=3 PAR_NOISE_FREQ1=40 PAR_MIX1=127 PAR_FILTER_TYPE_4=1 PAR_FILTER_FREQ_4=60
+sn_snap      track=3 PAR_TRANS4_WAVE=0 PAR_TRANS4_VOL=100 PAR_TRANS4_FREQ=60
+sn_hot       track=3 PAR_SNARE_DISTORTION=127 PAR_FILTER_DRIVE_4=127 PAR_MIX1=64
+
+# --- Cymbal and HiHat
+cy_metal     track=4 PAR_MOD_OSC_GAIN1_CYM=90 PAR_MOD_OSC_GAIN2_CYM=60 PAR_WAVE2_CYM=3 PAR_WAVE3_CYM=2 PAR_REPEAT5=3 PAR_FILTER_TYPE_5=1
+cy_offset    track=4 PAR_TRANS5_WAVE=1 PAR_TRANS5_VOL=80 PAR_WAVE1_CYM=0
+ch_hp        track=5 PAR_FILTER_TYPE_6=1 PAR_FILTER_FREQ_6=100 PAR_RESO_6=80
+oh_choke     track=6 hit2=5:100:127
+hh_fm        track=6 PAR_MOD_OSC_F1=70 PAR_MOD_OSC_F2=90 PAR_MOD_OSC_GAIN1=100 PAR_WAVE2_HH=2 PAR_WAVE1_HH=3
+
+# --- LFOs
+lfo_filter   track=0 PAR_OSC_WAVE_DRUM1=2 PAR_TARGET_LFO1=22 PAR_AMOUNT_LFO1=90 PAR_FREQ_LFO1=70 PAR_WAVE_LFO1=1 PAR_VELOD1=80
+lfo_sync     track=0 PAR_TARGET_LFO1=2 PAR_AMOUNT_LFO1=40 PAR_SYNC_LFO1=10 PAR_WAVE_LFO1=4 PAR_VELOD1=90
+lfo_noise    track=3 PAR_TARGET_LFO4=135 PAR_AMOUNT_LFO4=100 PAR_FREQ_LFO4=100 PAR_WAVE_LFO4=5 PAR_VELOD4=90
+lfo_retrig   track=4 PAR_TARGET_LFO5=164 PAR_AMOUNT_LFO5=80 PAR_FREQ_LFO5=60 PAR_RETRIGGER_LFO5=5 PAR_OFFSET_LFO5=64 hit2=4:300:127
+lfo_cross    track=5 PAR_TARGET_LFO1=211 PAR_AMOUNT_LFO1=100 PAR_FREQ_LFO1=90 PAR_VELOD6_CLOSED=80
+lfo_wave     track=0 PAR_TARGET_LFO1=4 PAR_AMOUNT_LFO1=127 PAR_FREQ_LFO1=80 PAR_VELOD1=100
+lfo_ftype    track=1 PAR_OSC_WAVE_DRUM2=2 PAR_TARGET_LFO2=62 PAR_AMOUNT_LFO2=127 PAR_FREQ_LFO2=85 PAR_VELOD2=100
+lfo_click    track=0 PAR_TARGET_LFO1=19 PAR_AMOUNT_LFO1=127 PAR_FREQ_LFO1=110 PAR_TRANS1_VOL=120 hit2=0:200:127
+lfo_expdown  track=2 PAR_TARGET_LFO3=78 PAR_AMOUNT_LFO3=60 PAR_FREQ_LFO3=50 PAR_WAVE_LFO3=7 PAR_VELOD3=90
+
+# --- velocity modulation
+velo_decay   track=1 velocity=30 PAR_VEL_DEST_2=45 PAR_VELO_MOD_AMT_2=100
+velo_filter  track=5 velocity=120 PAR_VEL_DEST_6=211 PAR_VELO_MOD_AMT_6=80
+velo_both    track=3 velocity=90 PAR_VEL_DEST_4=135 PAR_VELO_MOD_AMT_4=70 PAR_TARGET_LFO4=135 PAR_AMOUNT_LFO4=50 PAR_FREQ_LFO4=60
+
+# --- mixer
+srr_d2       track=1 PAR_VOICE_DECIMATION2=50
+srr_all      track=3 PAR_VOICE_DECIMATION_ALL=70
+pan_d3       track=2 PAR_PAN3=10

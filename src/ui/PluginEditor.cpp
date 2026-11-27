@@ -41,7 +41,7 @@ void ElixirEditor::paint (juce::Graphics& g)
 
     g.setColour (colours::muted);
     g.setFont (juce::FontOptions (13.0f));
-    g.drawText ("v" JucePlugin_VersionString "  -  Drum 1 on MIDI note 36",
+    g.drawText ("v" JucePlugin_VersionString "  -  notes 36 D1, 50 D2, 54 D3, 38 SN, 39 CY, 42 CH, 46 OH",
                 header, juce::Justification::centredRight);
 }
 

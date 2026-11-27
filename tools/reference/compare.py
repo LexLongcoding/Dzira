@@ -2,7 +2,7 @@
 
     python tools/reference/compare.py build/compare
 
-Reads <case>.ref.raw (firmware) and <case>.port.raw (Elixir), both 16-bit mono at 44,140 Hz,
+Reads <case>.ref.raw (firmware) and <case>.port.raw (Elixir), both 16-bit stereo at 44,140 Hz,
 and prints how close they are. Also writes <case>.ref.wav / .port.wav so you can listen.
 """
 import array
@@ -22,7 +22,7 @@ def load(path: pathlib.Path) -> array.array:
 
 def write_wav(path: pathlib.Path, data: array.array) -> None:
     with wave.open(str(path), "wb") as w:
-        w.setnchannels(1)
+        w.setnchannels(2)
         w.setsampwidth(2)
         w.setframerate(RATE)
         w.writeframes(data.tobytes())

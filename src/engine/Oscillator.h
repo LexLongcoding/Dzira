@@ -34,11 +34,11 @@ namespace elixir
         /** calcNextOscSampleFmBlock(): phase modulated by modBuf. */
         void renderFm (const int16_t* modBuf, int16_t* buf, int n, float gain, float pwm, fw::Rng& rng) noexcept;
 
+        /** calcNoiseBlock(): sample-and-hold noise at the oscillator's frequency. */
+        void renderNoise (int16_t* buf, int n, float gain, fw::Rng& rng) noexcept;
+
         void setCoarse (uint8_t v) noexcept { midiFreq = (uint16_t) ((midiFreq & 0x00ff) | (v << 8)); recalcFreq(); }
         void setFine (uint8_t v) noexcept   { midiFreq = (uint16_t) ((midiFreq & 0xff00) | v); recalcFreq(); }
-
-    private:
-        void renderNoise (int16_t* buf, int n, float gain, fw::Rng& rng) noexcept;
     };
 
     /** midiParser_calcDetune(): 0..127 -> ±half a semitone frequency factor. */
