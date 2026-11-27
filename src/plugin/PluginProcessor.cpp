@@ -101,6 +101,9 @@ void ElixirProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Midi
         renderSegment (buffer, pos, at);
         pos = at;
 
+        if (const int learn = learnTrack.exchange (-1); learn >= 0)
+            assignNote (learn, msg.getNoteNumber());
+
         for (int t = 0; t < elixir::NumTracks; ++t)
             if (msg.getNoteNumber() == trackNotes[(size_t) t].load())
                 adapter.trigger (t, msg.getVelocity());
@@ -115,6 +118,26 @@ void ElixirProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Midi
         else
             buffer.clear (ch, 0, buffer.getNumSamples());
     }
+}
+
+void ElixirProcessor::assignNote (int track, int note) noexcept
+{
+    if (track < 0 || track >= elixir::NumTracks)
+        return;
+    note = juce::jlimit (0, 127, note);
+    const int old = trackNotes[(size_t) track].load();
+
+    for (int t = 0; t < elixir::NumTracks; ++t)
+        if (t != track && trackNotes[(size_t) t].load() == note)
+            trackNotes[(size_t) t] = old;   // swap with the track that had this note
+
+    trackNotes[(size_t) track] = note;
+}
+
+void ElixirProcessor::resetNotesToGM() noexcept
+{
+    for (int t = 0; t < elixir::NumTracks; ++t)
+        trackNotes[(size_t) t] = kDefaultNotes[t];
 }
 
 juce::AudioProcessorEditor* ElixirProcessor::createEditor()
@@ -145,7 +168,10 @@ void ElixirProcessor::setStateInformation (const void* data, int sizeInBytes)
     auto state = juce::ValueTree::fromXml (*xml);
     const auto notes = state.getChildWithName (kNoteMapTag);
     for (int t = 0; t < elixir::NumTracks; ++t)
-        setTrackNote (t, notes.isValid() ? (int) notes.getProperty (kTrackKeys[t], kDefaultNotes[t]) : kDefaultNotes[t]);
+    {
+        const int note = notes.isValid() ? (int) notes.getProperty (kTrackKeys[t], kDefaultNotes[t]) : kDefaultNotes[t];
+        trackNotes[(size_t) t] = juce::jlimit (0, 127, note);
+    }
 
     parameters.replaceState (state);
 }

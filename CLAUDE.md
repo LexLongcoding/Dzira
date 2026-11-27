@@ -144,7 +144,11 @@ Elixir/
   - Sample rates (owner's choice): native at 44.1 kHz; at any other rate the engine runs at 44,140 Hz
     and `RateAdapter` resamples (Kaiser sinc, 64 taps, ~0.7 ms latency reported to the host),
     because the LXR's aliasing character depends on 44,140 Hz.
-  - Not yet: FX bus, multi-out routing (`PAR_AUDIO_OUT*` stored only), note-map UI.
+  - Not yet: FX bus, multi-out routing (`PAR_AUDIO_OUT*` stored only).
+- NOTE MAP strip (Nov 26 2026, owner request): per-track note box + LEARN (next note-on is assigned,
+  any channel), notes unique (assigning a used note swaps the two tracks), RESET GM. Temporary
+  place above the generic editor (`ui/NoteMapPanel`); moves into the PANEL view in Milestone 6.
+  Pattern-slot trigger keys (Milestone 5) must join the same uniqueness rule.
 - Firmware: `third_party/lxr02-firmware` = github.com/erica-synths/lxr-desktop-app (submodule).
   License **GPL-3.0-only** plus section 7 terms: no use of "Erica Synths"/"LXR"/"LXR-02" names
   or logos implying affiliation (truthful compatibility statements OK); modified versions must be

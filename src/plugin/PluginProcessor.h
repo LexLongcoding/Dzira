@@ -39,9 +39,16 @@ public:
     void getStateInformation (juce::MemoryBlock& destData) override;
     void setStateInformation (const void* data, int sizeInBytes) override;
 
-    /** MIDI note that triggers each track (editable in the UI later; saved with the project). */
+    /** MIDI note that triggers each track (saved with the project). */
     int getTrackNote (int track) const noexcept { return trackNotes[(size_t) track].load(); }
-    void setTrackNote (int track, int note) noexcept { trackNotes[(size_t) track] = juce::jlimit (0, 127, note); }
+
+    /** Give a track a note. If another track had that note, the two swap, so notes stay unique. */
+    void assignNote (int track, int note) noexcept;
+    void resetNotesToGM() noexcept;
+
+    /** LEARN: the next note played on the controller is assigned to this track (-1 = off). */
+    void startLearn (int track) noexcept { learnTrack = track; }
+    int getLearnTrack() const noexcept { return learnTrack.load(); }
 
     juce::AudioProcessorValueTreeState parameters;
 
@@ -54,6 +61,7 @@ private:
     std::vector<int> sentValues;
     std::array<std::atomic<float>*, 7> faders {};
     std::array<std::atomic<int>, elixir::NumTracks> trackNotes;
+    std::atomic<int> learnTrack { -1 };
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (ElixirProcessor)
 };

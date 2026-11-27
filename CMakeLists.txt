@@ -68,6 +68,7 @@ target_sources(Elixir PRIVATE
     src/plugin/Parameters.cpp
     src/plugin/PluginProcessor.cpp
     src/ui/PluginEditor.cpp
+    src/ui/NoteMapPanel.cpp
 )
 
 target_include_directories(Elixir PRIVATE src)
