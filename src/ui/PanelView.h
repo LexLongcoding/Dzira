@@ -13,21 +13,12 @@
 #include "ui/PanelControls.h"
 #include "engine/FirmwareParams.h"
 #include "plugin/PluginProcessor.h"
+#include "plugin/PanelModel.h"
 #include <map>
 
-struct MenuEntry
-{
-    int par;                    // firmware parameter number, -1 = empty slot
-    const char* shortName;
-    const char* category;
-    const char* longName;
-    int dtype;                  // firmware display type
-};
-
-class PanelView final : public juce::Component, private juce::Timer
+class PanelView final : public juce::Component, public PanelModes, private juce::Timer
 {
 public:
-    enum Mode { Voice, Step, Perf, Load, Save, Pattern, LastStep, LastStepAll, Config, Clear, NotYet };
 
     explicit PanelView (ElixirProcessor&);
     ~PanelView() override;
@@ -36,39 +27,26 @@ public:
     void resized() override;
 
 private:
-    // ---- what a knob / cursor slot controls
-    struct Target
-    {
-        enum Kind { None, Param, LfoVoice, LfoDest, TrackLength, TrackNote, Channel, NotAvailable,
-                    StepVelocity, StepProbability, Tempo, Sync, Source, Swing, Info } kind = None;
-        juce::RangedAudioParameter* param = nullptr;
-        int voice = 0;          // engine voice 0-5 (LfoVoice / LfoDest)
-        int track = 0;          // sequencer track 0-6
-        juce::String label;     // short name on the display
-        juce::String longName;  // shown in edit mode
-        int dtype = 1;
-    };
-
     void timerCallback() override;
     void refresh();
     void updateDisplay();
     void updateLights();
 
-    std::array<Target, 8> currentTargets() const;
-    Target targetFor (const MenuEntry&) const;
-    int valueOf (const Target&) const;
-    void rangeOf (const Target&, int& lo, int& hi) const;
-    juce::String textOf (const Target&) const;
-    void setValue (const Target&, int value);
-    void nudge (const Target&, int delta);
-    void beginGesture (const Target&);
-    void endGesture (const Target&);
-
-    bool pageHasSecondHalf (int page) const;
+    // the panel's logic lives in the processor's PanelModel
+    std::array<Target, 8> currentTargets() const { return model.currentTargets(); }
+    int valueOf (const Target& t) const { return model.valueOf (t); }
+    void rangeOf (const Target& t, int& lo, int& hi) const { model.rangeOf (t, lo, hi); }
+    juce::String textOf (const Target& t) const { return model.textOf (t); }
+    void setValue (const Target& t, int v) { model.setValue (t, v); }
+    void nudge (const Target& t, int d) { model.nudge (t, d); }
+    void beginGesture (const Target& t) { model.beginGesture (t); }
+    void endGesture (const Target& t) { model.endGesture (t); }
+    bool pageHasSecondHalf (int page) const { return model.pageHasSecondHalf (page); }
+    int activeSlot() const { return model.activeSlot(); }
+    elixir::Sequencer& seq() const { return model.seq(); }
+    elixir::Pattern& pattern() const { return model.pattern(); }
+    void markChanged() { model.markChanged(); }
     void moveCursor (int inc);
-    int activeSlot() const;      // pattern slot shown (held key, else selected)
-    elixir::Sequencer& seq() const;
-    elixir::Pattern& pattern() const;
 
     // button handlers
     void selectPressed (int page);
@@ -80,11 +58,30 @@ private:
     void shiftPressed();
     void copyPressed();
     void executeClear();
-    void markChanged();
     void showNotYet (const juce::String& what);
 
+    // MIDI Learn
+    /** On top of the panel while MIDI LEARN is on: catches clicks on knobs and faders (to pick what to
+        link) and draws the dashed outlines and CC tags. Clicks elsewhere go through to the panel. */
+    struct LearnOverlay final : juce::Component
+    {
+        explicit LearnOverlay (PanelView& o) : owner (o) { setInterceptsMouseClicks (true, false); }
+        bool hitTest (int x, int y) override;
+        void mouseDown (const juce::MouseEvent&) override;
+        void paint (juce::Graphics&) override;
+        PanelView& owner;
+    };
+    juce::String learnTargetAt (juce::Point<int>) const;
+    static juce::String knobTarget (int knob) { return "knob" + juce::String (knob + 1); }
+    juce::String faderTarget (int fader) const;
+    void showKnobMenu (int knob);
+    void showFaderMenu (int fader);
+    LearnOverlay learnOverlay { *this };
+    int lastLearnChanges = -1;
+
     ElixirProcessor& processor;
-    ElixirProcessor::PanelState& st;
+    PanelModel& model;
+    PanelState& st;
 
     panel::Display display;
     std::array<panel::Knob, 4> knobs;
@@ -92,19 +89,12 @@ private:
     std::array<panel::RoundButton, 8> selects;
     std::array<panel::RoundButton, 4> modes;
     std::array<panel::RoundButton, 7> voices;
-    std::array<juce::Slider, 7> faders;
+    std::array<panel::Fader, 7> faders;
     std::array<std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment>, 7> faderAttachments;
     panel::FaderLook faderLook;
     panel::RoundButton shift { "SHIFT" }, copy { "COPY" }, rec { "REC" }, play { "PLAY" };
     std::array<panel::RoundButton, 16> steps;
     std::array<panel::RoundButton, 4> bars;
-
-    std::map<int, juce::RangedAudioParameter*> paramByPar;
-    juce::RangedAudioParameter* tempoParam = nullptr;
-    juce::RangedAudioParameter* syncParam = nullptr;
-    juce::RangedAudioParameter* sourceParam = nullptr;
-    juce::RangedAudioParameter* srrParam = nullptr;
-    std::array<juce::RangedAudioParameter*, 7> muteParams {};
 
     std::array<float, 4> knobAccum {};
     bool shiftOn = false;

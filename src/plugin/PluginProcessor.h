@@ -3,6 +3,8 @@
 #include "engine/RateAdapter.h"
 #include "plugin/Parameters.h"
 #include "sequencer/Sequencer.h"
+#include "plugin/PanelModel.h"
+#include "plugin/MidiLearn.h"
 #include <juce_audio_processors/juce_audio_processors.h>
 
 // All six voices, played by MIDI notes (NOTE MAP) and by the internal sequencer (Milestone 5).
@@ -77,15 +79,9 @@ public:
     std::atomic<int> recordedHits { 0 };        // bumped on each recorded hit (editor marks the project changed)
 
     /** Where the PANEL was (voice, page, mode...), so it reopens the same way. Message thread only. */
-    struct PanelState
-    {
-        int voice = 0, page = 0, half = 0, cursor = 0;   // cursor 0-7 within the page
-        bool edit = false;
-        int mode = 0;            // PanelView::Mode
-        int bar = 0;
-        int step = 0;            // STEP mode: selected step (0-63)
-        bool grid = false;       // GRID tab shown
-    } panelState;
+    PanelState panelState;
+    PanelModel& panelModel() { return *model; }
+    MidiLearn& midiLearn() { return *learn; }
 
     juce::AudioProcessorValueTreeState parameters;
     elixir::Sequencer sequencer;
@@ -109,6 +105,8 @@ private:
     std::array<int8_t, 128> noteHolds {};   // audio thread: slot each held note started (-1 none)
     double currentRate = 44100.0;
     bool wasTransportPlaying = false;
+    std::unique_ptr<PanelModel> model;
+    std::unique_ptr<MidiLearn> learn;
     bool freeRunning = false;
     double freePpq = 0.0;
     double hostBpm = 120.0;

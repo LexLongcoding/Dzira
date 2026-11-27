@@ -162,15 +162,23 @@ namespace panel
             g.fillEllipse (juce::Rectangle<float> (4.0f * s, 4.0f * s).withCentre (c));
         }
 
+        std::function<void()> onRightClick;
+
         void mouseDown (const juce::MouseEvent& e) override
         {
+            popupClick = e.mods.isPopupMenu();
+            if (popupClick)
+            {
+                if (onRightClick) onRightClick();
+                return;
+            }
             lastY = e.position.y;
             if (enabled && onDragStart) onDragStart();
         }
 
         void mouseDrag (const juce::MouseEvent& e) override
         {
-            if (! enabled) return;
+            if (! enabled || popupClick) return;
             const float dy = lastY - e.position.y;
             lastY = e.position.y;
             if (onDrag) onDrag (e.mods.isShiftDown() ? dy * 0.2f : dy);
@@ -178,7 +186,7 @@ namespace panel
 
         void mouseUp (const juce::MouseEvent&) override
         {
-            if (enabled && onDragEnd) onDragEnd();
+            if (enabled && ! popupClick && onDragEnd) onDragEnd();
         }
 
         void mouseDoubleClick (const juce::MouseEvent&) override
@@ -198,6 +206,7 @@ namespace panel
 
     private:
         float lastY = 0.0f;
+        bool popupClick = false;
     };
 
     /** The big ENCODER: turn (drag or wheel) to move the cursor or change the value; click to toggle edit. */
@@ -263,6 +272,25 @@ namespace panel
 
         float rotation = 0.0f, lastY = 0.0f, accum = 0.0f;
         bool moved = false;
+    };
+
+    /** A fader that hands right-clicks (MIDI Learn menu) to the PANEL instead of moving. */
+    class Fader final : public juce::Slider
+    {
+    public:
+        std::function<void()> onRightClick;
+
+        void mouseDown (const juce::MouseEvent& e) override
+        {
+            popupClick = e.mods.isPopupMenu();
+            if (popupClick) { if (onRightClick) onRightClick(); return; }
+            juce::Slider::mouseDown (e);
+        }
+        void mouseDrag (const juce::MouseEvent& e) override { if (! popupClick) juce::Slider::mouseDrag (e); }
+        void mouseUp (const juce::MouseEvent& e) override { if (! popupClick) juce::Slider::mouseUp (e); }
+
+    private:
+        bool popupClick = false;
     };
 
     /** VOLUME fader drawing (a juce::Slider with this look, attached to the fader parameter). */

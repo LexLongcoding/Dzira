@@ -1,0 +1,86 @@
+// The PANEL's logic without the drawing: which parameters the display and the 4 knobs are on (from
+// the firmware's menu pages and the panel's mode), reading, showing and changing their values.
+// The processor owns it so MIDI-learned knobs keep working while the plugin window is closed.
+#pragma once
+
+#include <juce_audio_processors/juce_audio_processors.h>
+#include <array>
+#include <map>
+
+class ElixirProcessor;
+namespace elixir { class Sequencer; struct Pattern; }
+
+struct MenuEntry
+{
+    int par;                    // firmware parameter number, -1 = empty slot
+    const char* shortName;
+    const char* category;
+    const char* longName;
+    int dtype;                  // firmware display type
+};
+
+/** Where the PANEL is (voice, page, mode...). Kept by the processor so it reopens the same way. */
+struct PanelState
+{
+    int voice = 0, page = 0, half = 0, cursor = 0;   // cursor 0-7 within the page
+    bool edit = false;
+    int mode = 0;            // PanelModes::Mode
+    int bar = 0;
+    int step = 0;            // STEP mode: selected step (0-63)
+    bool grid = false;       // GRID tab shown
+};
+
+struct PanelModes
+{
+    enum Mode { Voice, Step, Perf, Load, Save, Pattern, LastStep, LastStepAll, Config, Clear, NotYet };
+
+    /** What a knob / cursor slot controls. */
+    struct Target
+    {
+        enum Kind { None, Param, LfoVoice, LfoDest, TrackLength, TrackNote, Channel, NotAvailable,
+                    StepVelocity, StepProbability, Tempo, Sync, Source, Swing, Info } kind = None;
+        juce::RangedAudioParameter* param = nullptr;
+        int voice = 0;          // engine voice 0-5 (LfoVoice / LfoDest)
+        int track = 0;          // sequencer track 0-6
+        juce::String label;     // short name on the display
+        juce::String longName;  // shown in edit mode
+        int dtype = 1;
+    };
+};
+
+class PanelModel : public PanelModes
+{
+public:
+    PanelModel (ElixirProcessor&, PanelState&);
+
+    static const MenuEntry& menuEntry (int voice, int page, int slot);
+
+    std::array<Target, 8> currentTargets() const;
+    Target targetFor (const MenuEntry&) const;
+    int valueOf (const Target&) const;
+    void rangeOf (const Target&, int& lo, int& hi) const;
+    juce::String textOf (const Target&) const;
+    void setValue (const Target&, int value);
+    void nudge (const Target&, int delta);
+    void beginGesture (const Target&);
+    void endGesture (const Target&);
+    bool pageHasSecondHalf (int page) const;
+
+    /** The target knob 0-3 is on right now. */
+    Target knobTarget (int knob) const { return currentTargets()[(size_t) (st.half * 4 + knob)]; }
+
+    int activeSlot() const;      // pattern slot shown (held key, else selected)
+    elixir::Sequencer& seq() const;
+    elixir::Pattern& pattern() const;
+    void markChanged();
+
+    ElixirProcessor& processor;
+    PanelState& st;
+
+    std::map<int, juce::RangedAudioParameter*> paramByPar;
+    juce::RangedAudioParameter* tempoParam = nullptr;
+    juce::RangedAudioParameter* syncParam = nullptr;
+    juce::RangedAudioParameter* sourceParam = nullptr;
+    juce::RangedAudioParameter* srrParam = nullptr;
+    std::array<juce::RangedAudioParameter*, 7> muteParams {};
+};

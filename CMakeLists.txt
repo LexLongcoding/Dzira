@@ -82,6 +82,8 @@ target_sources(Elixir PRIVATE
     src/ui/NoteMapPanel.cpp
     src/ui/SequencerPanel.cpp
     src/ui/PanelView.cpp
+    src/plugin/PanelModel.cpp
+    src/plugin/MidiLearn.cpp
     src/ui/Theme.cpp
 )
 
@@ -105,3 +107,10 @@ target_link_libraries(Elixir
         juce::juce_recommended_lto_flags
         juce::juce_recommended_warning_flags
 )
+
+# MIDI Learn test: loads the plugin like a host and sends it CCs. Run build/Release/elixir_learntest.exe
+add_executable(elixir_learntest tools/learntest/learntest.cpp)
+target_include_directories(elixir_learntest PRIVATE src)
+target_link_libraries(elixir_learntest PRIVATE Elixir juce::juce_audio_utils juce::juce_dsp
+    juce::juce_recommended_config_flags)
+target_compile_definitions(elixir_learntest PRIVATE JUCE_STANDALONE_APPLICATION=0)

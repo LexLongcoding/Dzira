@@ -26,9 +26,15 @@ private:
     {
         juce::String text;
         bool selected = false;
-        std::function<void()> onClick;
+        bool outlined = false;   // standalone button (MIDI LEARN) rather than part of a group
+        std::function<void()> onClick, onRightClick;
         void paint (juce::Graphics&) override;
-        void mouseUp (const juce::MouseEvent& e) override { if (e.mouseWasClicked() && onClick) onClick(); }
+        void mouseUp (const juce::MouseEvent& e) override
+        {
+            if (! e.mouseWasClicked()) return;
+            if (e.mods.isPopupMenu()) { if (onRightClick) onRightClick(); }
+            else if (onClick) onClick();
+        }
     };
 
     /** Everything, at design size; scaled as one piece. */
@@ -68,6 +74,7 @@ private:
     GridView gridView;
     Segment tabPanel, tabGrid;
     std::array<Segment, 3> source;
+    Segment midiLearn;
     juce::TooltipWindow tooltips { this };
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (ElixirEditor)

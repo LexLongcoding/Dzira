@@ -170,7 +170,15 @@ Elixir/
   - TEMPO (`seq_tempo`, 40-300, default 120) + SYNC (`seq_sync_tempo`, default on): with the DAW
     stopped, PLAY uses the DAW's tempo if SYNC is on and the host reports one, else TEMPO. While the DAW
     plays, its tempo is always used. The chosen tempo also feeds the engine (LFO sync).
-- [ ] Milestone 6: UI. Step 1 PANEL view done (Nov 26 2026); next: GRID restyle, then MIDI Learn.
+- [ ] Milestone 6: UI. Step 1 PANEL view done (Nov 26 2026); MIDI Learn for knobs + faders done (owner
+  request, Nov 26 2026); next: GRID restyle, then MIDI Learn for buttons/steps (+NRPN?).
+  - MIDI Learn (`plugin/MidiLearn`): targets "knob1-4" (follow the display, RELATIVE like the LXR's pots
+    via `PanelModel::knobTarget`; CC 0/127 = end stops) and "param:<id>" (absolute; faders, or a knob
+    locked to one parameter via right-click). One CC per control (re-learn moves it). CCs: audio thread
+    -> AbstractFifo -> 100 Hz message-thread timer (host records automation; works with editor closed).
+    Saved in state child `MidiLearn`; right-click MIDI LEARN: save/load default
+    (%APPDATA%/Elixir/midi-learn-default.xml, loaded by new instances), clear all.
+    `elixir_learntest` = 7 checks, all pass. Panel logic moved to `plugin/PanelModel` (owned by the processor).
   - Owner: "look like the design canvas and follow the LXR workflow as close as we can".
   - Window = 1280x840 design layout scaled as one piece (fixed aspect, resizable). Top strip: logo,
     PANEL/GRID tabs, SOURCE, tempo readout. GRID tab = old NoteMap + SequencerPanel until step 2.

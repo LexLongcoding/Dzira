@@ -3,34 +3,18 @@
 
 namespace
 {
-    using namespace elixir::fwp;
-    #include "ui/MenuPages.inc"
 
     const char* const kVoiceShort[] = { "D1", "D2", "D3", "SN", "CY", "CH", "OH" };
     const char* const kVoiceLong[] = { "DRUM 1", "DRUM 2", "DRUM 3", "SNARE", "CYM/CLAP", "HH CLOSED", "HH OPEN" };
     const char* const kPageNames[] = { "OSC", "AEG", "MOD", "FM", "CLICK", "FIL", "LFO", "MIX" };
     const char* const kModeNames[] = { "VOICE", "PERF", "LOAD", "SAVE" };
     const char* const kFaderLabels[] = { "DRUM 1", "DRUM 2", "DRUM 3", "SNARE", "CYM/CL", "HIHAT", "MAIN" };
-    const char* const kEngineVoiceShort[] = { "D1", "D2", "D3", "SN", "CY", "HH" };
 
-    /** Sequencer track (0-6) to engine voice (0-5): CH and OH share the hihat voice. */
-    int engineVoice (int track) { return track >= 6 ? 5 : track; }
 
-    juce::String upper (const char* s) { return juce::String (s).toUpperCase(); }
 }
 
-PanelView::PanelView (ElixirProcessor& p) : processor (p), st (p.panelState)
+PanelView::PanelView (ElixirProcessor& p) : processor (p), model (p.panelModel()), st (p.panelState)
 {
-    for (const auto& spec : elixir::soundParams())
-        if (auto* prm = dynamic_cast<juce::RangedAudioParameter*> (p.parameters.getParameter (spec.id)))
-            paramByPar[spec.par] = prm;
-    tempoParam = p.parameters.getParameter (elixir::kTempoId);
-    syncParam = p.parameters.getParameter (elixir::kSyncTempoId);
-    sourceParam = p.parameters.getParameter (elixir::kSourceId);
-    srrParam = p.parameters.getParameter ("glob_srr");
-    for (int t = 0; t < 7; ++t)
-        muteParams[(size_t) t] = p.parameters.getParameter (elixir::kMuteIds[t]);
-
     addAndMakeVisible (display);
 
     for (int i = 0; i < 4; ++i)
@@ -198,6 +182,12 @@ PanelView::PanelView (ElixirProcessor& p) : processor (p), st (p.panelState)
     rec.setTooltip ("REC: notes you play while the sequencer runs are written into the pattern.");
     play.setTooltip ("PLAY: run the pattern without starting the DAW. The DAW's play/stop takes over.");
 
+    for (int i = 0; i < 4; ++i)
+        knobs[(size_t) i].onRightClick = [this, i] { showKnobMenu (i); };
+    for (int i = 0; i < 7; ++i)
+        faders[(size_t) i].onRightClick = [this, i] { showFaderMenu (i); };
+    addChildComponent (learnOverlay);
+
     lastRecorded = processor.recordedHits.load();
     refresh();
     startTimerHz (30);
@@ -207,339 +197,6 @@ PanelView::~PanelView()
 {
     for (auto& f : faders)
         f.setLookAndFeel (nullptr);
-}
-
-elixir::Sequencer& PanelView::seq() const { return processor.sequencer; }
-
-int PanelView::activeSlot() const
-{
-    const int held = seq().uiHeldSlot.load();
-    return held >= 0 ? held : juce::jlimit (0, elixir::kPatternSlots - 1, seq().selectedSlot.load());
-}
-
-elixir::Pattern& PanelView::pattern() const { return seq().patterns[(size_t) activeSlot()]; }
-
-void PanelView::markChanged() { processor.markStateChanged(); }
-
-// ---- targets ------------------------------------------------------------------------------------
-
-PanelView::Target PanelView::targetFor (const MenuEntry& e) const
-{
-    Target t;
-    if (e.par < 0)
-        return t;
-    t.label = upper (e.shortName);
-    t.longName = juce::String (e.category) + " " + e.longName;
-    t.dtype = e.dtype;
-
-    if (e.par >= PAR_VOICE_LFO1 && e.par <= PAR_VOICE_LFO6)
-    {
-        t.kind = Target::LfoVoice;
-        t.voice = e.par - PAR_VOICE_LFO1;
-    }
-    else if (e.par >= PAR_TARGET_LFO1 && e.par <= PAR_TARGET_LFO6)
-    {
-        t.kind = Target::LfoDest;
-        t.voice = e.par - PAR_TARGET_LFO1;
-        t.param = paramByPar.count (e.par) ? paramByPar.at (e.par) : nullptr;
-    }
-    else if (e.par == PAR_TRACK_LENGTH)
-    {
-        t.kind = Target::TrackLength;
-        t.track = st.voice;
-    }
-    else if (e.par >= PAR_MIDI_NOTE1 && e.par <= PAR_MIDI_NOTE1 + 6)
-    {
-        t.kind = Target::TrackNote;
-        t.track = e.par - PAR_MIDI_NOTE1;
-    }
-    else if (e.par >= PAR_MIDI_CHAN_1 && e.par <= PAR_MIDI_CHAN_1 + 6)
-        t.kind = Target::Channel;
-    else if (auto it = paramByPar.find (e.par); it != paramByPar.end())
-    {
-        t.kind = Target::Param;
-        t.param = it->second;
-    }
-    else
-        t.kind = Target::NotAvailable;   // e.g. audio out routing (multi-out comes later)
-    return t;
-}
-
-std::array<PanelView::Target, 8> PanelView::currentTargets() const
-{
-    std::array<Target, 8> out;
-    auto make = [] (Target::Kind k, const char* label, const char* longName, int dtype = 1)
-    {
-        Target t;
-        t.kind = k;
-        t.label = label;
-        t.longName = longName;
-        t.dtype = dtype;
-        return t;
-    };
-
-    switch (st.mode)
-    {
-        case Step:
-            out[0] = make (Target::StepVelocity, "VEL", "Step Velocity");
-            out[1] = make (Target::NotAvailable, "NTE", "Step Note");
-            out[2] = make (Target::StepProbability, "PRB", "Step Probability");
-            out[4] = make (Target::NotAvailable, "FLM", "Step Flam");
-            out[5] = make (Target::NotAvailable, "SHF", "Step Shift");
-            break;
-        case Perf:
-            out[0] = make (Target::Tempo, "BPM", "Sequencr Tempo");
-            out[1] = make (Target::NotAvailable, "RLL", "Sequencr Roll");
-            out[2] = make (Target::NotAvailable, "XFD", "Sound Morph");
-            out[3] = make (Target::Param, "SRT", "Global Sample Rate");
-            out[3].param = srrParam;
-            out[4] = make (Target::Swing, "SHF", "Sequencr Shuffle");
-            break;
-        case Config:
-            out[0] = make (Target::Tempo, "BPM", "Sequencr Tempo");
-            out[1] = make (Target::Swing, "SHF", "Sequencr Shuffle");
-            out[2] = make (Target::Sync, "SNC", "Sync To DAW Tempo");
-            out[3] = make (Target::Source, "SRC", "Trigger Source");
-            break;
-        default:
-            for (int i = 0; i < 8; ++i)
-                out[(size_t) i] = targetFor (kMenuPages[st.voice][st.page][i]);
-            break;
-    }
-    return out;
-}
-
-void PanelView::rangeOf (const Target& t, int& lo, int& hi) const
-{
-    lo = 0;
-    hi = 0;
-    switch (t.kind)
-    {
-        case Target::Param:
-            if (t.param != nullptr)
-            {
-                const auto& r = t.param->getNormalisableRange();
-                lo = (int) r.start;
-                hi = (int) r.end;
-            }
-            break;
-        case Target::LfoVoice: hi = 6; break;
-        case Target::LfoDest:
-        {
-            const int voice = valueOf ([&] { Target v = t; v.kind = Target::LfoVoice; return v; }()) - 1;
-            int n = 0;
-            for (int i = 0; i < elixir::fwp::kNumModTargets; ++i)
-                if (kModTargets[i].voice == voice) ++n;
-            hi = juce::jmax (0, n - 1);
-            break;
-        }
-        case Target::TrackLength: lo = 1; hi = elixir::kSeqSteps; break;
-        case Target::TrackNote: hi = 127; break;
-        case Target::StepVelocity: hi = 127; break;
-        case Target::StepProbability: hi = 100; break;
-        case Target::Tempo: lo = 40; hi = 300; break;
-        case Target::Sync: hi = 1; break;
-        case Target::Source: hi = 2; break;
-        case Target::Swing: hi = 127; break;
-        default: break;
-    }
-}
-
-int PanelView::valueOf (const Target& t) const
-{
-    switch (t.kind)
-    {
-        case Target::Param:
-            return t.param != nullptr ? juce::roundToInt (t.param->convertFrom0to1 (t.param->getValue())) : 0;
-        case Target::LfoVoice:
-        case Target::LfoDest:
-        {
-            auto* target = paramByPar.count (PAR_TARGET_LFO1 + t.voice) ? paramByPar.at (PAR_TARGET_LFO1 + t.voice) : nullptr;
-            const int idx = target != nullptr ? juce::roundToInt (target->convertFrom0to1 (target->getValue())) : 0;
-            const int voice = kModTargets[juce::jlimit (0, elixir::fwp::kNumModTargets - 1, idx)].voice;
-            if (t.kind == Target::LfoVoice)
-                return voice + 1;   // 0 = global targets
-            int pos = 0;
-            for (int i = 0; i < idx; ++i)
-                if (kModTargets[i].voice == voice) ++pos;
-            return pos;
-        }
-        case Target::TrackLength: return pattern().length[t.track].load();
-        case Target::TrackNote: return processor.getTrackNote (t.track);
-        case Target::StepVelocity: return pattern().velocity[st.voice][st.step].load();
-        case Target::StepProbability: return pattern().probability[st.voice][st.step].load();
-        case Target::Tempo: return juce::roundToInt (processor.uiTempo.load());
-        case Target::Sync: return syncParam != nullptr && syncParam->getValue() > 0.5f ? 1 : 0;
-        case Target::Source: return sourceParam != nullptr ? juce::roundToInt (sourceParam->convertFrom0to1 (sourceParam->getValue())) : 2;
-        case Target::Swing: return pattern().shuffle.load();
-        default: return 0;
-    }
-}
-
-juce::String PanelView::textOf (const Target& t) const
-{
-    if (t.kind == Target::None)
-        return {};
-    if (t.kind == Target::NotAvailable)
-        return "---";
-    if (t.kind == Target::Channel)
-        return "all";
-    const int v = valueOf (t);
-    switch (t.kind)
-    {
-        case Target::Param:
-        {
-            if (t.param == nullptr) return "---";
-            if (dynamic_cast<juce::AudioParameterBool*> (t.param) != nullptr)
-                return v != 0 ? "on" : "off";
-            if (dynamic_cast<juce::AudioParameterChoice*> (t.param) != nullptr)
-            {
-                auto s = t.param->getCurrentValueAsText();
-                // target names repeat the voice ("D1 Coarse"): the voice is already on screen
-                for (auto* pre : kEngineVoiceShort)
-                    if (s.startsWith (juce::String (pre) + " "))
-                        return s.fromFirstOccurrenceOf (" ", false, false);
-                return s;
-            }
-            if (t.dtype == kDtypePm63)
-                return (v - 63 > 0 ? "+" : "") + juce::String (v - 63);
-            return juce::String (v);
-        }
-        case Target::LfoVoice: return v == 0 ? "all" : juce::String (kEngineVoiceShort[v - 1]);
-        case Target::LfoDest:
-        {
-            auto* target = paramByPar.count (PAR_TARGET_LFO1 + t.voice) ? paramByPar.at (PAR_TARGET_LFO1 + t.voice) : nullptr;
-            if (target == nullptr) return "---";
-            auto s = target->getCurrentValueAsText();
-            for (auto* pre : kEngineVoiceShort)
-                if (s.startsWith (juce::String (pre) + " "))
-                    return s.fromFirstOccurrenceOf (" ", false, false);
-            return s;
-        }
-        case Target::TrackNote: return juce::MidiMessage::getMidiNoteName (v, true, true, 3) + " " + juce::String (v);
-        case Target::StepVelocity: return v == 0 ? "off" : juce::String (v);
-        case Target::StepProbability: return juce::String (v) + "%";
-        case Target::Tempo: return juce::String (processor.uiTempo.load(), 1);
-        case Target::Sync: return v != 0 ? "on" : "off";
-        case Target::Source: return juce::StringArray { "int", "midi", "both" }[v];
-        default: return juce::String (v);
-    }
-}
-
-void PanelView::beginGesture (const Target& t)
-{
-    juce::RangedAudioParameter* prm = t.param;
-    if (t.kind == Target::Tempo) prm = tempoParam;
-    if (t.kind == Target::LfoVoice || t.kind == Target::LfoDest)
-        prm = paramByPar.count (PAR_TARGET_LFO1 + t.voice) ? paramByPar.at (PAR_TARGET_LFO1 + t.voice) : nullptr;
-    if (prm != nullptr && (t.kind == Target::Param || t.kind == Target::Tempo || t.kind == Target::LfoVoice || t.kind == Target::LfoDest))
-        prm->beginChangeGesture();
-}
-
-void PanelView::endGesture (const Target& t)
-{
-    juce::RangedAudioParameter* prm = t.param;
-    if (t.kind == Target::Tempo) prm = tempoParam;
-    if (t.kind == Target::LfoVoice || t.kind == Target::LfoDest)
-        prm = paramByPar.count (PAR_TARGET_LFO1 + t.voice) ? paramByPar.at (PAR_TARGET_LFO1 + t.voice) : nullptr;
-    if (prm != nullptr && (t.kind == Target::Param || t.kind == Target::Tempo || t.kind == Target::LfoVoice || t.kind == Target::LfoDest))
-        prm->endChangeGesture();
-}
-
-void PanelView::nudge (const Target& t, int delta)
-{
-    int lo = 0, hi = 0;
-    rangeOf (t, lo, hi);
-    if (hi <= lo && t.kind != Target::Tempo)
-        return;
-    if (t.kind == Target::Tempo)
-    {
-        // turning the tempo means setting your own: SYNC goes off
-        if (syncParam != nullptr && syncParam->getValue() > 0.5f)
-        {
-            syncParam->beginChangeGesture();
-            syncParam->setValueNotifyingHost (0.0f);
-            syncParam->endChangeGesture();
-        }
-        const float now = tempoParam->convertFrom0to1 (tempoParam->getValue());
-        tempoParam->setValueNotifyingHost (tempoParam->convertTo0to1 (juce::jlimit (40.0f, 300.0f, std::round (now) + (float) delta)));
-        return;
-    }
-    setValue (t, juce::jlimit (lo, hi, valueOf (t) + delta));
-}
-
-void PanelView::setValue (const Target& t, int v)
-{
-    switch (t.kind)
-    {
-        case Target::Param:
-            if (t.param != nullptr)
-                t.param->setValueNotifyingHost (t.param->convertTo0to1 ((float) v));
-            break;
-        case Target::LfoVoice:
-        case Target::LfoDest:
-        {
-            auto* target = paramByPar.count (PAR_TARGET_LFO1 + t.voice) ? paramByPar.at (PAR_TARGET_LFO1 + t.voice) : nullptr;
-            if (target == nullptr) break;
-            int voice = t.kind == Target::LfoVoice ? v - 1 : valueOf ([&] { Target x = t; x.kind = Target::LfoVoice; return x; }()) - 1;
-            const int wantPos = t.kind == Target::LfoVoice ? (voice < 0 ? 0 : 0) : v;
-            int pos = 0, idx = 0;
-            for (int i = 0; i < elixir::fwp::kNumModTargets; ++i)
-                if (kModTargets[i].voice == voice)
-                {
-                    if (pos == wantPos) { idx = i; break; }
-                    ++pos;
-                }
-            target->setValueNotifyingHost (target->convertTo0to1 ((float) idx));
-            break;
-        }
-        case Target::TrackLength:
-            pattern().length[t.track] = (uint8_t) v;
-            markChanged();
-            break;
-        case Target::TrackNote:
-            processor.assignNote (t.track, v);
-            markChanged();
-            break;
-        case Target::StepVelocity:
-            pattern().velocity[st.voice][st.step] = (uint8_t) v;
-            markChanged();
-            break;
-        case Target::StepProbability:
-            pattern().probability[st.voice][st.step] = (uint8_t) v;
-            markChanged();
-            break;
-        case Target::Sync:
-            syncParam->beginChangeGesture();
-            syncParam->setValueNotifyingHost (v != 0 ? 1.0f : 0.0f);
-            syncParam->endChangeGesture();
-            break;
-        case Target::Source:
-            sourceParam->beginChangeGesture();
-            sourceParam->setValueNotifyingHost (sourceParam->convertTo0to1 ((float) v));
-            sourceParam->endChangeGesture();
-            break;
-        case Target::Swing:
-            pattern().shuffle = (uint8_t) v;
-            markChanged();
-            break;
-        default:
-            break;
-    }
-}
-
-// ---- cursor and pages ---------------------------------------------------------------------------
-
-bool PanelView::pageHasSecondHalf (int page) const
-{
-    if (st.mode == Step || st.mode == Perf)
-        return true;
-    if (st.mode == Config)
-        return false;
-    for (int i = 4; i < 8; ++i)
-        if (kMenuPages[st.voice][page][i].par >= 0)
-            return true;
-    return false;
 }
 
 void PanelView::moveCursor (int inc)
@@ -564,7 +221,7 @@ void PanelView::moveCursor (int inc)
     std::vector<std::pair<int, int>> order;
     for (int p = 0; p < 8; ++p)
         for (int i = 0; i < 8; ++i)
-            if (kMenuPages[st.voice][p][i].par >= 0)
+            if (PanelModel::menuEntry (st.voice, p, i).par >= 0)
                 order.push_back ({ p, i });
     if (order.empty()) return;
     int at = 0;
@@ -656,7 +313,7 @@ void PanelView::voicePressed (int voice, const juce::ModifierKeys&)
     // PERF mode, or SHIFT in the other modes: mute / unmute
     if (st.mode == Perf || shiftOn)
     {
-        if (auto* m = muteParams[(size_t) voice])
+        if (auto* m = model.muteParams[(size_t) voice])
         {
             m->beginChangeGesture();
             m->setValueNotifyingHost (m->getValue() > 0.5f ? 0.0f : 1.0f);
@@ -672,7 +329,7 @@ void PanelView::voicePressed (int voice, const juce::ModifierKeys&)
     if (st.mode != Voice && st.mode != Step)
         st.mode = Voice;
     // keep the cursor on the same page slot if it exists for this voice
-    if (kMenuPages[voice][st.page][st.cursor].par < 0)
+    if (PanelModel::menuEntry (voice, st.page, st.cursor).par < 0)
     {
         st.cursor = 0;
         st.half = 0;
@@ -863,6 +520,17 @@ void PanelView::timerCallback()
     }
     if (messageTimer > 0 && --messageTimer == 0)
         flash.clear();
+    {
+        auto& learn = processor.midiLearn();
+        const bool show = learn.isLearnMode() || learn.getArmed().isNotEmpty();
+        if (learnOverlay.isVisible() != show)
+            learnOverlay.setVisible (show);
+        if (show || learn.getChangeCount() != lastLearnChanges)
+        {
+            lastLearnChanges = learn.getChangeCount();
+            learnOverlay.repaint();
+        }
+    }
     if (const int n = processor.recordedHits.load(); n != lastRecorded)
     {
         lastRecorded = n;
@@ -887,7 +555,7 @@ void PanelView::updateDisplay()
     c.recording = processor.recEnabled.load();
     c.status[1] = "BAR " + juce::String (st.bar + 1) + "/4";
     c.status[2] = juce::String (processor.uiTempo.load(), 1) + " BPM";
-    const int src = sourceParam != nullptr ? juce::roundToInt (sourceParam->convertFrom0to1 (sourceParam->getValue())) : 2;
+    const int src = model.sourceParam != nullptr ? juce::roundToInt (model.sourceParam->convertFrom0to1 (model.sourceParam->getValue())) : 2;
     c.status[3] = juce::StringArray { "INTERNAL", "DAW MIDI", "INT+MIDI" }[src];
 
     auto fillColumns = [&]
@@ -972,6 +640,13 @@ void PanelView::updateDisplay()
         default: break;
     }
 
+    auto& learn = processor.midiLearn();
+    if (learn.getArmed().isNotEmpty())
+        c.message = "MIDI LEARN: move a control on your\ncontroller for " + learn.describe (learn.getArmed())
+                    + (learn.isLearnMode() ? "\n(click MIDI LEARN when done)" : "");
+    else if (learn.isLearnMode())
+        c.message = "MIDI LEARN: click a knob or fader,\nthen move a control on your controller.\nRight-click a control to clear its link.";
+
     if (copyStage == 1)
         c.message = "COPY: press the source\n(a voice, a step, or a pattern\nin PATTERN mode). COPY cancels.";
     else if (copyStage == 2)
@@ -1026,7 +701,7 @@ void PanelView::updateLights()
     for (int v = 0; v < 7; ++v)
     {
         auto& b = voices[(size_t) v];
-        const bool muted = muteParams[(size_t) v] != nullptr && muteParams[(size_t) v]->getValue() > 0.5f;
+        const bool muted = model.muteParams[(size_t) v] != nullptr && model.muteParams[(size_t) v]->getValue() > 0.5f;
         if (st.mode == Perf || shiftOn)
             b.setLight (muted ? L::Off : L::On);          // mute view: lit = playing
         else
@@ -1103,6 +778,173 @@ void PanelView::updateLights()
         b.repaint();
     }
     (void) voiceLike;
+}
+
+// ---- MIDI Learn -------------------------------------------------------------------------------
+
+juce::String PanelView::faderTarget (int fader) const
+{
+    return "param:" + juce::String (elixir::kFaderIds[fader]);
+}
+
+juce::String PanelView::learnTargetAt (juce::Point<int> p) const
+{
+    for (int i = 0; i < 4; ++i)
+        if (knobs[(size_t) i].getBounds().contains (p))
+            return knobTarget (i);
+    for (int i = 0; i < 7; ++i)
+        if (faders[(size_t) i].getBounds().expanded (6, 0).contains (p))
+            return faderTarget (i);
+    return {};
+}
+
+bool PanelView::LearnOverlay::hitTest (int x, int y)
+{
+    return owner.learnTargetAt ({ x, y }).isNotEmpty();
+}
+
+void PanelView::LearnOverlay::mouseDown (const juce::MouseEvent& e)
+{
+    const auto target = owner.learnTargetAt (e.getPosition());
+    if (target.isEmpty())
+        return;
+    if (e.mods.isPopupMenu())
+    {
+        for (int i = 0; i < 4; ++i)
+            if (target == knobTarget (i)) owner.showKnobMenu (i);
+        for (int i = 0; i < 7; ++i)
+            if (target == owner.faderTarget (i)) owner.showFaderMenu (i);
+        return;
+    }
+    auto& learn = owner.processor.midiLearn();
+    learn.arm (learn.getArmed() == target ? juce::String() : target);   // click again to cancel
+    owner.refresh();
+    repaint();
+}
+
+void PanelView::LearnOverlay::paint (juce::Graphics& g)
+{
+    auto& learn = owner.processor.midiLearn();
+    const auto armed = learn.getArmed();
+    const bool mode = learn.isLearnMode();
+
+    auto tag = [&g] (juce::Rectangle<float> near, const juce::String& text, juce::Colour colour)
+    {
+        g.setFont (theme::ui (11.0f, true));
+        const float w = juce::GlyphArrangement::getStringWidth (g.getCurrentFont(), text) + 12.0f;
+        auto r = juce::Rectangle<float> (near.getRight() - w + 10.0f, near.getY() - 8.0f, w, 18.0f);
+        g.setColour (colour);
+        g.fillRoundedRectangle (r, 6.0f);
+        g.setColour (juce::Colour (0xff120a1f));
+        g.drawText (text, r, juce::Justification::centred);
+    };
+
+    auto outline = [&] (juce::Rectangle<float> r, bool round, const juce::String& target)
+    {
+        const bool isArmed = target == armed;
+        if (isArmed)
+        {
+            g.setColour (theme::accent.withAlpha (owner.blink ? 0.35f : 0.15f));
+            if (round) g.fillEllipse (r); else g.fillRoundedRectangle (r, 8.0f);
+        }
+        if (mode || isArmed)
+        {
+            juce::Path p;
+            if (round) p.addEllipse (r); else p.addRoundedRectangle (r, 8.0f);
+            juce::Path dashed;
+            const float dashes[] = { 5.0f, 4.0f };
+            juce::PathStrokeType (2.0f).createDashedStroke (dashed, p, dashes, 2);
+            g.setColour (isArmed ? theme::glow : theme::accent);
+            g.fillPath (dashed);
+        }
+    };
+
+    for (int i = 0; i < 4; ++i)
+    {
+        const auto r = owner.knobs[(size_t) i].getBounds().toFloat().expanded (4.0f);
+        outline (r, true, knobTarget (i));
+        if (! mode) continue;
+        const auto t = learn.tagFor (knobTarget (i));
+        if (t.isNotEmpty())
+            tag (r, t, theme::accent);
+        else
+        {
+            // a CC locked to the parameter this knob shows right now
+            const auto target = owner.model.knobTarget (i);
+            if (target.kind == Target::Param && target.param != nullptr)
+            {
+                const auto pt = learn.tagFor ("param:" + target.param->getParameterID());
+                if (pt.isNotEmpty())
+                    tag (r, pt, theme::glow);
+            }
+        }
+    }
+    for (int i = 0; i < 7; ++i)
+    {
+        const auto r = owner.faders[(size_t) i].getBounds().toFloat().expanded (4.0f, 2.0f);
+        outline (r, false, owner.faderTarget (i));
+        if (! mode) continue;
+        const auto t = learn.tagFor (owner.faderTarget (i));
+        if (t.isNotEmpty())
+            tag (r, t, theme::accent);
+    }
+}
+
+void PanelView::showKnobMenu (int knob)
+{
+    auto& learn = processor.midiLearn();
+    const auto target = model.knobTarget (knob);
+    const auto knobTag = learn.tagFor (knobTarget (knob));
+    juce::String paramId, paramTag, paramName;
+    if (target.kind == Target::Param && target.param != nullptr)
+    {
+        paramId = "param:" + target.param->getParameterID();
+        paramTag = learn.tagFor (paramId);
+        paramName = target.param->getName (40);
+    }
+
+    juce::PopupMenu m;
+    m.addSectionHeader ("Knob " + juce::String (knob + 1));
+    m.addItem (1, "MIDI Learn: knob " + juce::String (knob + 1) + " (follows the display, like the hardware)");
+    if (paramId.isNotEmpty())
+        m.addItem (2, "MIDI Learn: " + paramName + " only");
+    if (knobTag.isNotEmpty() || paramTag.isNotEmpty())
+        m.addSeparator();
+    if (knobTag.isNotEmpty())
+        m.addItem (3, "Clear knob " + juce::String (knob + 1) + " link (" + knobTag + ")");
+    if (paramTag.isNotEmpty())
+        m.addItem (4, "Clear " + paramName + " link (" + paramTag + ")");
+
+    m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&knobs[(size_t) knob]),
+                     [this, knob, paramId] (int r)
+                     {
+                         auto& l = processor.midiLearn();
+                         if (r == 1) l.arm (knobTarget (knob));
+                         if (r == 2) l.arm (paramId);
+                         if (r == 3) l.clear (knobTarget (knob));
+                         if (r == 4) l.clear (paramId);
+                         refresh();
+                     });
+}
+
+void PanelView::showFaderMenu (int fader)
+{
+    auto& learn = processor.midiLearn();
+    const auto target = faderTarget (fader);
+    const auto t = learn.tagFor (target);
+    juce::PopupMenu m;
+    m.addSectionHeader (juce::String (kFaderLabels[fader]) + " fader");
+    m.addItem (1, "MIDI Learn");
+    if (t.isNotEmpty())
+        m.addItem (2, "Clear link (" + t + ")");
+    m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&faders[(size_t) fader]),
+                     [this, target] (int r)
+                     {
+                         auto& l = processor.midiLearn();
+                         if (r == 1) l.arm (target);
+                         if (r == 2) l.clear (target);
+                         refresh();
+                     });
 }
 
 void PanelView::paint (juce::Graphics& g)
@@ -1213,4 +1055,5 @@ void PanelView::resized()
     for (int i = 0; i < 4; ++i)
         bars[(size_t) i].setBounds (bx + (i % 2) * 58, by - 6 + (i / 2) * 40, 58, 36);
     barCaption = { bx - 6, by + 70, 112, 12 };
+    learnOverlay.setBounds (getLocalBounds());
 }

@@ -35,6 +35,10 @@ ElixirProcessor::ElixirProcessor()
     for (int o = 0; o < kNumKeyOwners; ++o)
         keyNotes[(size_t) o] = defaultNote (o);
     noteHolds.fill (-1);
+
+    model = std::make_unique<PanelModel> (*this, panelState);
+    learn = std::make_unique<MidiLearn> (*this);
+    learn->loadDefault();   // a new instance starts with the saved default links (a project replaces them)
 }
 
 void ElixirProcessor::prepareToPlay (double sampleRate, int)
@@ -211,12 +215,12 @@ void ElixirProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Midi
         {
             const int note = msg.getNoteNumber();
             int owner = -1;
-            if (const int learn = learnOwner.exchange (-1); learn >= 0)
+            if (const int learning = learnOwner.exchange (-1); learning >= 0)
             {
-                assignNote (learn, note);
-                if (learn >= elixir::NumTracks)
+                assignNote (learning, note);
+                if (learning >= elixir::NumTracks)
                     continue;   // a learned trigger key doesn't start playing; its note-off does nothing
-                owner = learn;
+                owner = learning;
             }
             else
                 owner = ownerOfNote (note);
@@ -249,6 +253,8 @@ void ElixirProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Midi
             sequencer.allKeysUp();
             noteHolds.fill (-1);
         }
+        else if (msg.isController())
+            learn->pushFromAudio (msg);   // MIDI Learn (applied on the message thread)
     }
     sequencer.run (seqPos, numSamples, fire);
     renderSegment (buffer, pos, numSamples);
@@ -339,6 +345,9 @@ void ElixirProcessor::getStateInformation (juce::MemoryBlock& destData)
     state.removeChild (state.getChildWithName (kSequencerTag), nullptr);
     state.appendChild (seq, nullptr);
 
+    state.removeChild (state.getChildWithName ("MidiLearn"), nullptr);
+    state.appendChild (learn->toState(), nullptr);
+
     if (auto xml = state.createXml())
         copyXmlToBinary (*xml, destData);
 }
@@ -391,7 +400,12 @@ void ElixirProcessor::setStateInformation (const void* data, int sizeInBytes)
         }
     }
 
+    // MIDI Learn links: a project saved with them replaces the defaults
+    if (const auto links = state.getChildWithName ("MidiLearn"); links.isValid())
+        learn->fromState (links);
+
     state.removeChild (state.getChildWithName (kSequencerTag), nullptr);
+    state.removeChild (state.getChildWithName ("MidiLearn"), nullptr);
     parameters.replaceState (state);
 }
 
