@@ -207,6 +207,8 @@ namespace elixir
     const char* const kMuteIds[7] = { "seq_mute_d1", "seq_mute_d2", "seq_mute_d3", "seq_mute_sn",
                                       "seq_mute_cy", "seq_mute_ch", "seq_mute_oh" };
 
+    const char* const kSoloIds[7] = { "seq_solo_d1", "seq_solo_d2", "seq_solo_d3", "seq_solo_sn",
+                                      "seq_solo_cy", "seq_solo_ch", "seq_solo_oh" };
     const char* const kTempoId = "seq_tempo";
     const char* const kSyncTempoId = "seq_sync_tempo";
 
@@ -243,6 +245,11 @@ namespace elixir
         for (int i = 0; i < 7; ++i)
             layout.add (std::make_unique<juce::AudioParameterBool> (juce::ParameterID { kMuteIds[i], version },
                                                                     muteNames[i], false));
+
+        const char* const soloNames[7] = { "Solo D1", "Solo D2", "Solo D3", "Solo SN", "Solo CY", "Solo CH", "Solo OH" };
+        for (int i = 0; i < 7; ++i)
+            layout.add (std::make_unique<juce::AudioParameterBool> (juce::ParameterID { kSoloIds[i], version },
+                                                                    soloNames[i], false));
 
         layout.add (std::make_unique<juce::AudioParameterFloat> (
             juce::ParameterID { kTempoId, version }, "Tempo", juce::NormalisableRange<float> (40.0f, 300.0f, 0.1f), 120.0f,

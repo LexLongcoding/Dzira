@@ -1,0 +1,73 @@
+// GRID view (design canvas "Grid view"): a 909-style grid, one row per instrument with its note,
+// mute / solo and track length, one column per step of the bar shown. Above it: the 16 pattern slots
+// (aligned with the columns, trigger key under each), BAR 1-4, SWING, PLAY and CLEAR.
+//  - cell: click cycles off -> on -> accent, drag paints along the row, right-click sets probability
+//  - instrument name: shows that voice on the PANEL; its note: pick a note or LEARN it from a pad
+//  - length: drag up/down, mouse wheel or right-click for a list
+//  - slot: click selects it, right-click for its trigger key, copy, clear
+// Everything is painted by this one component and hit-tested by region.
+#pragma once
+
+#include "plugin/PluginProcessor.h"
+#include "ui/Theme.h"
+
+class GridView final : public juce::Component, public juce::SettableTooltipClient, private juce::Timer
+{
+public:
+    explicit GridView (ElixirProcessor&);
+
+    void paint (juce::Graphics&) override;
+    void mouseDown (const juce::MouseEvent&) override;
+    void mouseDrag (const juce::MouseEvent&) override;
+    void mouseUp (const juce::MouseEvent&) override;
+    void mouseMove (const juce::MouseEvent&) override;
+    void mouseExit (const juce::MouseEvent&) override;
+    void mouseWheelMove (const juce::MouseEvent&, const juce::MouseWheelDetails&) override;
+
+private:
+    enum class Region { None, Slot, Bar, Swing, Play, Clear, Name, Note, Mute, Solo, Cell, Length, ResetNotes };
+    struct Hit { Region region = Region::None; int index = -1, column = -1; };
+
+    void timerCallback() override;
+    Hit hitAt (juce::Point<int>) const;
+    juce::Rectangle<float> cellRect (int track, int column) const;
+    juce::Rectangle<float> slotRect (int slot) const;
+    juce::Rectangle<float> barRect (int bar) const;
+    juce::Rectangle<float> muteRect (int track) const;
+    juce::Rectangle<float> soloRect (int track) const;
+    juce::Rectangle<float> nameRect (int track) const;
+    juce::Rectangle<float> noteRect (int track) const;
+    juce::Rectangle<float> lengthRect (int track) const;
+    float columnX (int column) const;
+    float rowY (int track) const;
+
+    int viewedSlot() const;
+    elixir::Pattern& pattern() const;
+    void setStep (int track, int step, uint8_t velocity);
+    void toggleParam (const char* id);
+    bool paramOn (const char* id) const;
+    void setLength (int track, int length);
+    void showSlotMenu (int slot);
+    void showStepMenu (int track, int step);
+    void showNoteMenu (int track);
+    void showLengthMenu (int track);
+    void changed() { processor.markStateChanged(); }
+
+    ElixirProcessor& processor;
+    elixir::Sequencer& seq;
+    PanelState& st;
+
+    Hit hover, drag;
+    uint8_t paintVelocity = 0;
+    float dragAccum = 0.0f;
+    float lastDragY = 0.0f;
+    int clearArmed = 0;
+    bool blink = false;
+    int blinkCounter = 0;
+    int lastRecorded = 0;
+    std::array<int, ElixirProcessor::kNumKeyOwners> lastKeys {};
+
+    // layout (local coordinates, 1248 x 746)
+    static constexpr float kLeft = 28.0f, kNameW = 150.0f, kMuteW = 100.0f, kLenW = 64.0f, kGap = 12.0f;
+    static constexpr float kColGap = 6.0f, kTop = 164.0f, kRowH = 70.0f, kCellH = 60.0f;
+};

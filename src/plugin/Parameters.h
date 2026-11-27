@@ -27,6 +27,7 @@ namespace elixir
     /** Sequencer: SOURCE switch (Internal / MIDI / Both) and one mute per track. */
     extern const char* const kSourceId;
     extern const char* const kMuteIds[7];
+    extern const char* const kSoloIds[7];
     /** Tempo for the PLAY button's own clock, and whether it follows the DAW's tempo instead. */
     extern const char* const kTempoId;
     extern const char* const kSyncTempoId;

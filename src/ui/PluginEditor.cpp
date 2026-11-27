@@ -62,14 +62,6 @@ void ElixirEditor::Root::paint (juce::Graphics& g)
     g.drawText ("SOURCE", sourceBox.getX() - 56, sourceBox.getY(), 50, sourceBox.getHeight(), juce::Justification::centredRight);
 }
 
-void ElixirEditor::GridView::paint (juce::Graphics& g)
-{
-    g.setColour (theme::panel);
-    g.fillRoundedRectangle (getLocalBounds().toFloat(), 16.0f);
-    g.setColour (theme::panelEdge);
-    g.drawRoundedRectangle (getLocalBounds().toFloat().reduced (0.5f), 16.0f, 1.0f);
-}
-
 ElixirEditor::ElixirEditor (ElixirProcessor& p)
     : AudioProcessorEditor (p), processor (p), panelView (p), gridView (p)
 {

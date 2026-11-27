@@ -1,0 +1,657 @@
+#include "ui/GridView.h"
+
+namespace
+{
+    const char* const kNames[] = { "DRUM 1", "DRUM 2", "DRUM 3", "SNARE", "CYM / CLAP", "CLOSED HAT", "OPEN HAT" };
+    const char* const kKinds[] = { "Kick", "Tom", "Perc", "Snare", "Clap", "Hat", "Hat" };
+
+    const juce::Colour kCellOffA { 0xff241f2e }, kCellOffB { 0xff2a2535 }, kCellEdge { 0xff3a3446 };
+    const juce::Colour kCellOn { 0xff7b4fd0 }, kCellAccent { 0xffd3b0ff }, kCellOnEdge { 0xffb98cff };
+    const juce::Colour kBarLines[] = { juce::Colour (0xff4a3570), juce::Colour (0xff5f4590),
+                                       juce::Colour (0xff4a3570), juce::Colour (0xff5f4590) };
+
+    juce::String noteName (int note) { return juce::MidiMessage::getMidiNoteName (note, true, true, 3); }
+
+    /** Firmware shuffle 0-127 as a swing percentage: odd 16ths move up to 2/3 of a step (50% .. 83%). */
+    int swingPercent (int shuffle) { return juce::roundToInt (50.0 * (1.0 + shuffle / 127.0 * 2.0 / 3.0)); }
+
+    void pill (juce::Graphics& g, juce::Rectangle<float> r, bool on, const juce::String& text, bool hot = false)
+    {
+        g.setColour (on ? theme::accent : (hot ? theme::surface.brighter (0.15f) : theme::surface));
+        g.fillRoundedRectangle (r, 8.0f);
+        g.setColour (on ? theme::accentRing : theme::ringOff);
+        g.drawRoundedRectangle (r.reduced (0.5f), 8.0f, 1.0f);
+        g.setColour (on ? juce::Colour (0xff120a1f) : theme::text);
+        g.setFont (theme::ui (12.0f, true));
+        g.drawText (text, r, juce::Justification::centred);
+    }
+}
+
+GridView::GridView (ElixirProcessor& p) : processor (p), seq (p.sequencer), st (p.panelState)
+{
+    lastKeys.fill (-1);
+    lastRecorded = processor.recordedHits.load();
+    startTimerHz (30);
+}
+
+int GridView::viewedSlot() const
+{
+    // the grid follows a held trigger key, otherwise shows the selected slot
+    const int held = seq.uiHeldSlot.load();
+    return held >= 0 ? held : juce::jlimit (0, elixir::kPatternSlots - 1, seq.selectedSlot.load());
+}
+
+elixir::Pattern& GridView::pattern() const { return seq.patterns[(size_t) viewedSlot()]; }
+
+// ---- layout ---------------------------------------------------------------------------------------
+
+float GridView::columnX (int column) const
+{
+    const float x0 = kLeft + kNameW + kGap + kMuteW + kGap;
+    const float w = (float) getWidth() - kLeft - kLenW - kGap - x0;
+    const float cw = (w - 15.0f * kColGap) / 16.0f;
+    return x0 + column * (cw + kColGap);
+}
+
+float GridView::rowY (int track) const { return kTop + track * kRowH; }
+
+juce::Rectangle<float> GridView::cellRect (int track, int column) const
+{
+    return { columnX (column), rowY (track), columnX (1) - columnX (0) - kColGap, kCellH };
+}
+
+juce::Rectangle<float> GridView::slotRect (int slot) const
+{
+    return { columnX (slot), 74.0f, columnX (1) - columnX (0) - kColGap, 28.0f };
+}
+
+juce::Rectangle<float> GridView::barRect (int bar) const
+{
+    const float right = (float) getWidth() - kLeft - 80.0f - 8.0f - 72.0f - 8.0f - 128.0f - 14.0f;
+    return { right - (4 - bar) * 50.0f, 20.0f, 46.0f, 34.0f };
+}
+
+juce::Rectangle<float> GridView::nameRect (int track) const { return { kLeft, rowY (track) + 10.0f, kNameW, 20.0f }; }
+juce::Rectangle<float> GridView::noteRect (int track) const { return { kLeft, rowY (track) + 30.0f, kNameW, 18.0f }; }
+
+juce::Rectangle<float> GridView::muteRect (int track) const
+{
+    return { kLeft + kNameW + kGap, rowY (track) + 10.0f, 40.0f, 40.0f };
+}
+
+juce::Rectangle<float> GridView::soloRect (int track) const { return muteRect (track).translated (48.0f, 0.0f); }
+
+juce::Rectangle<float> GridView::lengthRect (int track) const
+{
+    return { (float) getWidth() - kLeft - kLenW, rowY (track) + 12.0f, kLenW, 36.0f };
+}
+
+GridView::Hit GridView::hitAt (juce::Point<int> pi) const
+{
+    const auto p = pi.toFloat();
+    for (int i = 0; i < elixir::kPatternSlots; ++i)
+        if (slotRect (i).expanded (2.0f, 4.0f).withBottom (116.0f).contains (p)) return { Region::Slot, i };
+    for (int i = 0; i < 4; ++i)
+        if (barRect (i).contains (p)) return { Region::Bar, i };
+
+    const float w = (float) getWidth();
+    if (juce::Rectangle<float> (w - kLeft - 80.0f, 20.0f, 80.0f, 34.0f).contains (p)) return { Region::Clear };
+    if (juce::Rectangle<float> (w - kLeft - 80.0f - 8.0f - 72.0f, 20.0f, 72.0f, 34.0f).contains (p)) return { Region::Play };
+    if (juce::Rectangle<float> (w - kLeft - 80.0f - 8.0f - 72.0f - 8.0f - 128.0f, 20.0f, 128.0f, 34.0f).contains (p))
+        return { Region::Swing };
+    if (juce::Rectangle<float> (kLeft, kTop + 7 * kRowH + 14.0f, 150.0f, 22.0f).contains (p)) return { Region::ResetNotes };
+
+    for (int t = 0; t < elixir::kSeqTracks; ++t)
+    {
+        if (nameRect (t).contains (p)) return { Region::Name, t };
+        if (noteRect (t).contains (p)) return { Region::Note, t };
+        if (muteRect (t).contains (p)) return { Region::Mute, t };
+        if (soloRect (t).contains (p)) return { Region::Solo, t };
+        if (lengthRect (t).contains (p)) return { Region::Length, t };
+        for (int c = 0; c < 16; ++c)
+            if (cellRect (t, c).expanded (kColGap * 0.5f, 4.0f).contains (p)) return { Region::Cell, t, c };
+    }
+    return {};
+}
+
+// ---- actions --------------------------------------------------------------------------------------
+
+void GridView::setStep (int track, int step, uint8_t velocity)
+{
+    auto& cell = pattern().velocity[track][step];
+    if (cell.load() != velocity)
+    {
+        cell = velocity;
+        changed();
+    }
+}
+
+bool GridView::paramOn (const char* id) const
+{
+    return processor.parameters.getRawParameterValue (id)->load() > 0.5f;
+}
+
+void GridView::toggleParam (const char* id)
+{
+    if (auto* prm = processor.parameters.getParameter (id))
+    {
+        prm->beginChangeGesture();
+        prm->setValueNotifyingHost (prm->getValue() > 0.5f ? 0.0f : 1.0f);
+        prm->endChangeGesture();
+    }
+}
+
+void GridView::setLength (int track, int length)
+{
+    length = juce::jlimit (1, elixir::kSeqSteps, length);
+    if (pattern().length[track].load() != length)
+    {
+        pattern().length[track] = (uint8_t) length;
+        changed();
+    }
+}
+
+void GridView::showSlotMenu (int slot)
+{
+    const int owner = ElixirProcessor::slotOwner (slot);
+    const int key = processor.getTrackNote (owner);
+    juce::PopupMenu m;
+    m.addSectionHeader ("Pattern " + juce::String (slot + 1) + ": trigger key " + juce::String (key) + " " + noteName (key));
+    m.addItem (1, "Learn trigger key (play it next)");
+    juce::PopupMenu keys;
+    for (int n = 0; n < 128; ++n)
+        keys.addItem (100 + n, juce::String (n) + "  " + noteName (n), true, key == n);
+    m.addSubMenu ("Set trigger key", keys);
+    m.addItem (2, "Reset all trigger keys (60-75)");
+    m.addSeparator();
+    m.addItem (3, "Copy pattern to the next slot", slot + 1 < elixir::kPatternSlots);
+    m.addItem (4, "Clear pattern");
+
+    m.showMenuAsync (juce::PopupMenu::Options().withTargetScreenArea (localAreaToGlobal (slotRect (slot).toNearestInt())),
+                     [this, slot, owner] (int r)
+                     {
+                         if (r == 1) processor.startLearn (owner);
+                         if (r == 2) processor.resetSlotKeys();
+                         if (r >= 100) processor.assignNote (owner, r - 100);
+                         if (r == 3)
+                         {
+                             const auto& from = seq.patterns[(size_t) slot];
+                             auto& to = seq.patterns[(size_t) slot + 1];
+                             for (int t = 0; t < elixir::kSeqTracks; ++t)
+                             {
+                                 for (int s = 0; s < elixir::kSeqSteps; ++s)
+                                 {
+                                     to.velocity[t][s] = from.velocity[t][s].load();
+                                     to.probability[t][s] = from.probability[t][s].load();
+                                 }
+                                 to.length[t] = from.length[t].load();
+                             }
+                             to.shuffle = from.shuffle.load();
+                         }
+                         if (r == 4) seq.patterns[(size_t) slot].clear();
+                         if (r > 0) changed();
+                         repaint();
+                     });
+}
+
+void GridView::showStepMenu (int track, int step)
+{
+    auto& p = pattern();
+    const int vel = p.velocity[track][step].load();
+    const int prob = p.probability[track][step].load();
+    juce::PopupMenu m;
+    m.addSectionHeader (juce::String (kNames[track]) + ", step " + juce::String (step + 1));
+    m.addItem (1, "Off", true, vel == 0);
+    m.addItem (2, "On", true, vel > 0 && vel < elixir::kVelocityAccent);
+    m.addItem (3, "Accent", true, vel >= elixir::kVelocityAccent);
+    m.addSeparator();
+    const int probs[] = { 100, 75, 50, 25, 10 };
+    for (int i = 0; i < 5; ++i)
+        m.addItem (10 + i, "Probability " + juce::String (probs[i]) + "%", true, prob == probs[i]);
+    m.showMenuAsync (juce::PopupMenu::Options().withMousePosition(), [this, track, step, probs] (int r)
+    {
+        if (r == 1) setStep (track, step, 0);
+        if (r == 2) setStep (track, step, elixir::kVelocityOn);
+        if (r == 3) setStep (track, step, elixir::kVelocityAccent);
+        if (r >= 10 && r < 15)
+        {
+            auto& pat = pattern();
+            pat.probability[track][step] = (uint8_t) probs[r - 10];
+            if (pat.velocity[track][step].load() == 0)
+                pat.velocity[track][step] = elixir::kVelocityOn;
+            changed();
+        }
+        repaint();
+    });
+}
+
+void GridView::showNoteMenu (int track)
+{
+    const int note = processor.getTrackNote (track);
+    juce::PopupMenu m;
+    m.addSectionHeader (juce::String (kNames[track]) + ": MIDI note " + juce::String (note) + " " + noteName (note));
+    m.addItem (1, "LEARN: hit a pad or key next");
+    juce::PopupMenu notes;
+    for (int n = 0; n < 128; ++n)
+        notes.addItem (100 + n, juce::String (n) + "  " + noteName (n), true, note == n);
+    m.addSubMenu ("Set note", notes);
+    m.addSeparator();
+    m.addItem (2, "Reset all drum notes to General MIDI");
+    m.showMenuAsync (juce::PopupMenu::Options().withTargetScreenArea (localAreaToGlobal (noteRect (track).toNearestInt())),
+                     [this, track] (int r)
+                     {
+                         if (r == 1) processor.startLearn (processor.getLearnTrack() == track ? -1 : track);
+                         if (r == 2) processor.resetNotesToGM();
+                         if (r >= 100) processor.assignNote (track, r - 100);
+                         repaint();
+                     });
+}
+
+void GridView::showLengthMenu (int track)
+{
+    const int len = pattern().length[track].load();
+    juce::PopupMenu m;
+    m.addSectionHeader (juce::String (kNames[track]) + ": length");
+    const int common[] = { 3, 4, 5, 6, 7, 8, 12, 16, 24, 32, 48, 64 };
+    for (int n : common)
+        m.addItem (n, juce::String (n) + " steps", true, len == n);
+    juce::PopupMenu all;
+    for (int n = 1; n <= elixir::kSeqSteps; ++n)
+        all.addItem (n, juce::String (n), true, len == n);
+    m.addSubMenu ("Other", all);
+    m.addSeparator();
+    m.addItem (1000, "Set all tracks to " + juce::String (len));
+    m.showMenuAsync (juce::PopupMenu::Options().withTargetScreenArea (localAreaToGlobal (lengthRect (track).toNearestInt())),
+                     [this, track, len] (int r)
+                     {
+                         if (r == 1000)
+                             for (int t = 0; t < elixir::kSeqTracks; ++t) setLength (t, len);
+                         else if (r > 0)
+                             setLength (track, r);
+                         repaint();
+                     });
+}
+
+// ---- mouse ----------------------------------------------------------------------------------------
+
+void GridView::mouseDown (const juce::MouseEvent& e)
+{
+    drag = hitAt (e.getPosition());
+    lastDragY = e.position.y;
+    dragAccum = 0.0f;
+    const bool popup = e.mods.isPopupMenu();
+
+    switch (drag.region)
+    {
+        case Region::Slot:
+            if (popup) showSlotMenu (drag.index);
+            else { seq.selectedSlot = drag.index; changed(); }
+            break;
+        case Region::Bar: st.bar = drag.index; break;
+        case Region::Play: processor.playRequested = ! processor.playRequested.load(); break;
+        case Region::Clear:
+            if (clearArmed > 0) { pattern().clear(); changed(); clearArmed = 0; }
+            else clearArmed = 60;
+            break;
+        case Region::Name:
+            st.voice = drag.index;   // shown on the PANEL
+            if (st.mode != PanelModes::Voice && st.mode != PanelModes::Step) st.mode = PanelModes::Voice;
+            break;
+        case Region::Note: showNoteMenu (drag.index); break;
+        case Region::ResetNotes: processor.resetNotesToGM(); break;
+        case Region::Mute: toggleParam (elixir::kMuteIds[drag.index]); break;
+        case Region::Solo: toggleParam (elixir::kSoloIds[drag.index]); break;
+        case Region::Length: if (popup) showLengthMenu (drag.index); break;
+        case Region::Cell:
+        {
+            const int step = st.bar * 16 + drag.column;
+            if (popup) { showStepMenu (drag.index, step); drag = {}; break; }
+            const int vel = pattern().velocity[drag.index][step].load();
+            paintVelocity = vel == 0 ? elixir::kVelocityOn : (vel < elixir::kVelocityAccent ? elixir::kVelocityAccent : 0);
+            setStep (drag.index, step, paintVelocity);
+            break;
+        }
+        default: break;
+    }
+    repaint();
+}
+
+void GridView::mouseDrag (const juce::MouseEvent& e)
+{
+    const float dy = lastDragY - e.position.y;
+    lastDragY = e.position.y;
+
+    if (drag.region == Region::Cell)
+    {
+        const auto h = hitAt (e.getPosition());
+        if (h.region == Region::Cell && h.index == drag.index)
+            setStep (h.index, st.bar * 16 + h.column, paintVelocity);
+    }
+    else if (drag.region == Region::Length || drag.region == Region::Swing)
+    {
+        dragAccum += dy;
+        const float perStep = drag.region == Region::Length ? 6.0f : 2.0f;
+        int steps = 0;
+        while (dragAccum >= perStep) { dragAccum -= perStep; ++steps; }
+        while (dragAccum <= -perStep) { dragAccum += perStep; --steps; }
+        if (steps != 0)
+        {
+            if (drag.region == Region::Length)
+                setLength (drag.index, pattern().length[drag.index].load() + steps);
+            else
+            {
+                pattern().shuffle = (uint8_t) juce::jlimit (0, 127, (int) pattern().shuffle.load() + steps);
+                changed();
+            }
+        }
+    }
+    repaint();
+}
+
+void GridView::mouseUp (const juce::MouseEvent&) { drag = {}; }
+
+void GridView::mouseMove (const juce::MouseEvent& e)
+{
+    const auto h = hitAt (e.getPosition());
+    if (h.region != hover.region || h.index != hover.index || h.column != hover.column)
+    {
+        hover = h;
+        const bool hand = h.region != Region::None;
+        setMouseCursor (h.region == Region::Length || h.region == Region::Swing ? juce::MouseCursor::UpDownResizeCursor
+                        : hand ? juce::MouseCursor::PointingHandCursor : juce::MouseCursor::NormalCursor);
+        switch (h.region)
+        {
+            case Region::Slot:   setTooltip ("Pattern " + juce::String (h.index + 1) + ": click to show and select it, hold its trigger key to play it. Right-click: key, copy, clear."); break;
+            case Region::Cell:   setTooltip ("Click: off > on > accent. Drag to paint. Right-click: probability."); break;
+            case Region::Length: setTooltip ("Track length: drag up/down or use the mouse wheel. Right-click for a list."); break;
+            case Region::Swing:  setTooltip ("Swing (the LXR's shuffle): drag up/down or use the mouse wheel."); break;
+            case Region::Name:   setTooltip ("Show this voice on the PANEL"); break;
+            case Region::Note:   setTooltip ("MIDI note that plays this voice: click to learn it from a pad or pick one"); break;
+            case Region::Mute:   setTooltip ("Mute in the sequencer"); break;
+            case Region::Solo:   setTooltip ("Solo in the sequencer (only soloed tracks play)"); break;
+            case Region::Play:   setTooltip ("Play the pattern without starting the DAW"); break;
+            case Region::Clear:  setTooltip ("Clear this pattern (click twice)"); break;
+            default:             setTooltip ({}); break;
+        }
+        repaint();
+    }
+}
+
+void GridView::mouseExit (const juce::MouseEvent&)
+{
+    hover = {};
+    repaint();
+}
+
+void GridView::mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheelDetails& w)
+{
+    const auto h = hitAt (e.getPosition());
+    const int dir = w.deltaY > 0 ? 1 : -1;
+    if (h.region == Region::Length)
+        setLength (h.index, pattern().length[h.index].load() + dir);
+    else if (h.region == Region::Swing)
+    {
+        pattern().shuffle = (uint8_t) juce::jlimit (0, 127, (int) pattern().shuffle.load() + dir * 2);
+        changed();
+    }
+    repaint();
+}
+
+void GridView::timerCallback()
+{
+    if (++blinkCounter >= 8)
+    {
+        blinkCounter = 0;
+        blink = ! blink;
+    }
+    if (clearArmed > 0)
+        --clearArmed;
+
+    // keys and notes aren't DAW parameters: tell the host when one changes (LEARN happens on the audio thread)
+    bool keysChanged = false;
+    for (int o = 0; o < ElixirProcessor::kNumKeyOwners; ++o)
+    {
+        const int k = processor.getTrackNote (o);
+        if (lastKeys[(size_t) o] >= 0 && lastKeys[(size_t) o] != k)
+            keysChanged = true;
+        lastKeys[(size_t) o] = k;
+    }
+    if (const int n = processor.recordedHits.load(); n != lastRecorded)
+    {
+        lastRecorded = n;
+        keysChanged = true;
+    }
+    if (keysChanged)
+        changed();
+    if (isShowing())
+        repaint();
+}
+
+// ---- drawing --------------------------------------------------------------------------------------
+
+void GridView::paint (juce::Graphics& g)
+{
+    const auto bounds = getLocalBounds().toFloat();
+    g.setColour (theme::panel);
+    g.fillRoundedRectangle (bounds, 16.0f);
+    g.setColour (theme::panelEdge);
+    g.drawRoundedRectangle (bounds.reduced (0.5f), 16.0f, 1.0f);
+
+    auto& pat = pattern();
+    const int viewed = viewedSlot();
+    const int playing = seq.uiPlayingSlot.load();
+    const int learning = processor.getLearnTrack();
+
+    // --- header
+    g.setColour (juce::Colour (0xfff1ecfa));
+    g.setFont (theme::wordmark (24.0f));
+    g.drawText ("PATTERN " + juce::String (viewed + 1).paddedLeft ('0', 2), (int) kLeft, 18, 200, 30, juce::Justification::centredLeft);
+    g.setColour (theme::muted);
+    g.setFont (theme::ui (12.0f));
+    const auto dot = juce::String::fromUTF8 ("  \xc2\xb7  ");
+    juce::String sub = "BAR " + juce::String (st.bar + 1) + " OF 4";
+    if (seq.uiHeldSlot.load() >= 0) sub << dot << "KEY HELD";
+    else if (playing >= 0) sub << dot << "PLAYING " << juce::String (playing + 1).paddedLeft ('0', 2);
+    if (processor.recEnabled.load()) sub << dot << "REC";
+    g.drawText (sub, (int) kLeft + 180, 22, 360, 24, juce::Justification::centredLeft);
+
+    // BAR 1-4
+    for (int b = 0; b < 4; ++b)
+        pill (g, barRect (b), st.bar == b, "BAR " + juce::String (b + 1), hover.region == Region::Bar && hover.index == b);
+
+    // SWING / PLAY / CLEAR
+    const float w = (float) getWidth();
+    const auto swingBox = juce::Rectangle<float> (w - kLeft - 80.0f - 8.0f - 72.0f - 8.0f - 128.0f, 20.0f, 128.0f, 34.0f);
+    g.setColour (juce::Colour (0xff120a1f));
+    g.fillRoundedRectangle (swingBox, 8.0f);
+    g.setColour (hover.region == Region::Swing ? theme::accent : theme::panelEdge);
+    g.drawRoundedRectangle (swingBox.reduced (0.5f), 8.0f, 1.0f);
+    g.setColour (theme::glow);
+    g.setFont (theme::mono (13.0f));
+    g.drawText ("SWING " + juce::String (swingPercent (pat.shuffle.load())) + "%", swingBox, juce::Justification::centred);
+
+    const bool running = playing >= 0 || processor.uiFreeRunning.load();
+    const auto playBox = juce::Rectangle<float> (w - kLeft - 80.0f - 8.0f - 72.0f, 20.0f, 72.0f, 34.0f);
+    g.setColour (running ? theme::play : (processor.playRequested.load() ? theme::play.withAlpha (0.4f) : theme::surface));
+    g.fillRoundedRectangle (playBox, 8.0f);
+    g.setColour (running ? theme::playRing : theme::ringOff);
+    g.drawRoundedRectangle (playBox.reduced (0.5f), 8.0f, 1.0f);
+    g.setColour (running ? juce::Colour (0xff0d2016) : theme::text);
+    g.setFont (theme::ui (12.0f, true));
+    g.drawText (processor.playRequested.load() ? "STOP" : "PLAY", playBox, juce::Justification::centred);
+
+    const auto clearBox = juce::Rectangle<float> (w - kLeft - 80.0f, 20.0f, 80.0f, 34.0f);
+    g.setColour (clearArmed > 0 ? theme::danger : theme::surface);
+    g.fillRoundedRectangle (clearBox, 8.0f);
+    g.setColour (theme::ringOff);
+    g.drawRoundedRectangle (clearBox.reduced (0.5f), 8.0f, 1.0f);
+    g.setColour (theme::text);
+    g.drawText (clearArmed > 0 ? "SURE?" : "CLEAR", clearBox, juce::Justification::centred);
+
+    // --- pattern slots, one above each column, trigger key under each
+    g.setColour (theme::muted);
+    g.setFont (theme::ui (11.0f));
+    g.drawText ("PATTERN SLOTS", (int) kLeft, 74, 200, 14, juce::Justification::centredLeft);
+    g.setColour (theme::section);
+    g.setFont (theme::ui (10.0f));
+    g.drawText ("hold a slot's key to play it", (int) kLeft, 90, 240, 12, juce::Justification::centredLeft);
+    for (int s = 0; s < elixir::kPatternSlots; ++s)
+    {
+        const auto r = slotRect (s);
+        const bool sel = seq.selectedSlot.load() == s;
+        const bool isPlaying = playing == s;
+        const bool used = ! seq.patterns[(size_t) s].isEmpty();
+        g.setColour (isPlaying ? theme::accent : (sel ? theme::accent.withAlpha (0.35f) : theme::buttonOff));
+        g.fillRoundedRectangle (r, 6.0f);
+        g.setColour (s == viewed ? theme::text : (isPlaying ? theme::accentRing : theme::ringOff));
+        g.drawRoundedRectangle (r.reduced (0.5f), 6.0f, s == viewed ? 1.6f : 1.0f);
+        g.setColour (isPlaying ? juce::Colour (0xff120a1f) : (used || sel ? theme::text : theme::muted.withAlpha (0.6f)));
+        g.setFont (theme::mono (12.0f, used));
+        g.drawText (juce::String (s + 1), r, juce::Justification::centred);
+
+        const int owner = ElixirProcessor::slotOwner (s);
+        const bool slotLearning = learning == owner;
+        const int key = processor.getTrackNote (owner);
+        g.setColour (slotLearning ? (blink ? theme::text : theme::accent) : theme::section);
+        g.setFont (theme::mono (10.0f));
+        g.drawText (slotLearning ? "KEY?" : noteName (key), r.withY (r.getBottom() + 2.0f).withHeight (12.0f).expanded (4.0f, 0.0f),
+                    juce::Justification::centred);
+    }
+
+    // --- column header
+    g.setColour (theme::muted);
+    g.setFont (theme::ui (11.0f));
+    g.drawText ("INSTRUMENT", (int) kLeft, 136, (int) kNameW, 16, juce::Justification::centredLeft);
+    g.drawText ("MUTE / SOLO", (int) (kLeft + kNameW + kGap), 136, (int) kMuteW, 16, juce::Justification::centredLeft);
+    g.drawText ("LENGTH", (int) (w - kLeft - kLenW), 136, (int) kLenW, 16, juce::Justification::centred);
+    for (int c = 0; c < 16; ++c)
+    {
+        const auto r = cellRect (0, c).withY (132.0f).withHeight (18.0f);
+        g.setColour (c % 4 == 0 ? theme::text : theme::muted);
+        g.setFont (theme::mono (11.0f));
+        g.drawText (juce::String (st.bar * 16 + c + 1), r, juce::Justification::centred);
+        g.setColour (kBarLines[c / 4]);
+        g.fillRect (r.getX(), r.getBottom() + 3.0f, r.getWidth(), 3.0f);
+    }
+
+    // --- rows
+    for (int t = 0; t < elixir::kSeqTracks; ++t)
+    {
+        const int len = pat.length[t].load();
+        const int playStep = playing == viewed ? seq.uiStep[(size_t) t].load() : -1;
+        const bool muted = paramOn (elixir::kMuteIds[t]);
+        const bool soloed = paramOn (elixir::kSoloIds[t]);
+        const int note = processor.getTrackNote (t);
+
+        const bool selectedVoice = st.voice == t;
+        g.setColour (selectedVoice ? juce::Colour (0xfff1ecfa) : theme::text.withAlpha (0.92f));
+        g.setFont (theme::ui (14.0f, true));
+        g.drawText (kNames[t], nameRect (t), juce::Justification::centredLeft);
+        if (selectedVoice)
+        {
+            g.setColour (theme::accent);
+            g.fillEllipse (kLeft - 14.0f, rowY (t) + 17.0f, 6.0f, 6.0f);
+        }
+        const bool noteLearning = learning == t;
+        g.setColour (noteLearning ? (blink ? theme::text : theme::accent)
+                                  : (hover.region == Region::Note && hover.index == t ? theme::glow : theme::muted));
+        g.setFont (theme::ui (11.0f));
+        g.drawText (noteLearning ? juce::String ("LEARN: hit a pad...")
+                                 : juce::String (kKinds[t]) + juce::String::fromUTF8 (" \xc2\xb7 MIDI ") + noteName (note) + " (" + juce::String (note) + ")",
+                    noteRect (t), juce::Justification::centredLeft);
+
+        auto roundButton = [&g] (juce::Rectangle<float> r, bool on, juce::Colour onColour, const char* text, bool hot)
+        {
+            g.setColour (on ? onColour : (hot ? theme::buttonOff.brighter (0.15f) : theme::buttonOff));
+            g.fillEllipse (r);
+            g.setColour (on ? onColour.brighter (0.4f) : theme::ringOff);
+            g.drawEllipse (r.reduced (1.0f), 2.0f);
+            g.setColour (on ? juce::Colour (0xff120a1f) : theme::text);
+            g.setFont (theme::ui (12.0f, true));
+            g.drawText (text, r, juce::Justification::centred);
+        };
+        roundButton (muteRect (t), muted, theme::danger, "M", hover.region == Region::Mute && hover.index == t);
+        roundButton (soloRect (t), soloed, juce::Colour (0xffe8c547), "S", hover.region == Region::Solo && hover.index == t);
+
+        for (int c = 0; c < 16; ++c)
+        {
+            const int step = st.bar * 16 + c;
+            const auto r = cellRect (t, c);
+            const bool inside = step < len;
+            const int vel = pat.velocity[t][step].load();
+            const int prob = pat.probability[t][step].load();
+            const float alpha = inside ? 1.0f : 0.3f;
+
+            if (vel >= elixir::kVelocityAccent && inside)
+                for (int i = 3; i >= 1; --i)
+                {
+                    g.setColour (theme::accent.withAlpha (0.10f));
+                    g.fillRoundedRectangle (r.expanded ((float) i * 2.0f), 8.0f);
+                }
+
+            const auto off = (c / 4) % 2 ? kCellOffB : kCellOffA;
+            g.setColour ((vel == 0 ? off : (vel >= elixir::kVelocityAccent ? kCellAccent : kCellOn)).withMultipliedAlpha (alpha));
+            g.fillRoundedRectangle (r, 6.0f);
+
+            if (vel > 0 && prob < 100)
+            {
+                // probability: the dark part from the top is the chance it won't play
+                g.setColour (juce::Colour (0xff120a1f).withAlpha (0.55f * alpha));
+                g.fillRoundedRectangle (r.withHeight (r.getHeight() * (1.0f - prob / 100.0f)), 6.0f);
+                g.setColour (theme::text.withAlpha (alpha));
+                g.setFont (theme::mono (10.0f));
+                g.drawText (juce::String (prob) + "%", r.reduced (2.0f), juce::Justification::centredTop);
+            }
+
+            g.setColour ((vel > 0 ? kCellOnEdge : kCellEdge).withMultipliedAlpha (alpha));
+            g.drawRoundedRectangle (r.reduced (0.5f), 6.0f, 1.0f);
+
+            if (step == playStep)
+            {
+                g.setColour (theme::text);
+                g.drawRoundedRectangle (r.reduced (1.0f), 6.0f, 2.0f);
+            }
+            else if (hover.region == Region::Cell && hover.index == t && hover.column == c)
+            {
+                g.setColour (theme::glow.withAlpha (0.6f));
+                g.drawRoundedRectangle (r.reduced (1.0f), 6.0f, 1.5f);
+            }
+        }
+
+        const auto lr = lengthRect (t);
+        if (hover.region == Region::Length && hover.index == t)
+        {
+            g.setColour (juce::Colour (0xff120a1f));
+            g.fillRoundedRectangle (lr, 8.0f);
+            g.setColour (theme::accent);
+            g.drawRoundedRectangle (lr.reduced (0.5f), 8.0f, 1.0f);
+        }
+        g.setColour (theme::glow);
+        g.setFont (theme::mono (14.0f));
+        g.drawText (juce::String (len), lr, juce::Justification::centred);
+    }
+
+    // --- legend
+    const float ly = kTop + 7 * kRowH + 16.0f;
+    g.setColour (hover.region == Region::ResetNotes ? theme::glow : theme::muted);
+    g.setFont (theme::ui (12.0f));
+    g.drawText ("Reset notes to GM", (int) kLeft, (int) ly, 150, 18, juce::Justification::centredLeft);
+
+    float x = kLeft + kNameW + kGap;
+    auto swatch = [&] (juce::Colour fill, juce::Colour edge, const char* text)
+    {
+        g.setColour (fill);
+        g.fillRoundedRectangle (x, ly + 1.0f, 16.0f, 16.0f, 4.0f);
+        g.setColour (edge);
+        g.drawRoundedRectangle (x, ly + 1.0f, 16.0f, 16.0f, 4.0f, 1.0f);
+        g.setColour (theme::muted);
+        g.drawText (text, (int) x + 24, (int) ly, 70, 18, juce::Justification::centredLeft);
+        x += 84.0f;
+    };
+    swatch (kCellOffA, kCellEdge, "Off");
+    swatch (kCellOn, kCellOn, "On");
+    swatch (kCellAccent, kCellAccent, "Accent");
+    g.setColour (theme::muted);
+    g.drawText ("Click a cell to cycle, drag to paint, right-click for probability. Per-track length allows polymeters, as on the hardware.",
+                (int) x + 8, (int) ly, (int) (w - x - kLeft), 18, juce::Justification::centredLeft);
+}

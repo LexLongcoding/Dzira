@@ -171,7 +171,12 @@ Elixir/
     stopped, PLAY uses the DAW's tempo if SYNC is on and the host reports one, else TEMPO. While the DAW
     plays, its tempo is always used. The chosen tempo also feeds the engine (LFO sync).
 - [ ] Milestone 6: UI. Step 1 PANEL view done (Nov 26 2026); MIDI Learn for knobs + faders done (owner
-  request, Nov 26 2026); next: GRID restyle, then MIDI Learn for buttons/steps (+NRPN?).
+  request, Nov 26 2026); GRID restyle done (Nov 26 2026); next: MIDI Learn for buttons/steps (+NRPN?).
+  - `ui/GridView` (one painted component, region hit-testing) replaces NoteMapPanel + SequencerPanel:
+    pattern slots above the columns (key under each; right-click learn/set key, copy, clear), BAR 1-4,
+    SWING (shown as %, 50-83, drag/wheel), PLAY, CLEAR x2; rows: name (click = show voice on PANEL),
+    note (click = learn / pick / reset GM), M / S, 16 cells (cycle, drag-paint, right-click probability),
+    length (drag/wheel/menu). Solo added: `seq_solo_*` params (sequencer only; any solo mutes the rest).
   - MIDI Learn (`plugin/MidiLearn`): targets "knob1-4" (follow the display, RELATIVE like the LXR's pots
     via `PanelModel::knobTarget`; CC 0/127 = end stops) and "param:<id>" (absolute; faders, or a knob
     locked to one parameter via right-click). One CC per control (re-learn moves it). CCs: audio thread

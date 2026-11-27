@@ -100,6 +100,7 @@ private:
     std::atomic<float>* syncTempoParam = nullptr;
     bool hostTempoKnown = false;
     std::array<std::atomic<float>*, elixir::NumTracks> muteParams {};
+    std::array<std::atomic<float>*, elixir::NumTracks> soloParams {};
     std::array<std::atomic<int>, kNumKeyOwners> keyNotes;
     std::atomic<int> learnOwner { -1 };
     std::array<int8_t, 128> noteHolds {};   // audio thread: slot each held note started (-1 none)

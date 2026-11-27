@@ -79,8 +79,7 @@ target_sources(Elixir PRIVATE
     src/plugin/Parameters.cpp
     src/plugin/PluginProcessor.cpp
     src/ui/PluginEditor.cpp
-    src/ui/NoteMapPanel.cpp
-    src/ui/SequencerPanel.cpp
+    src/ui/GridView.cpp
     src/ui/PanelView.cpp
     src/plugin/PanelModel.cpp
     src/plugin/MidiLearn.cpp

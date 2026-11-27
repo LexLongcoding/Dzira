@@ -31,6 +31,8 @@ ElixirProcessor::ElixirProcessor()
     syncTempoParam = parameters.getRawParameterValue (elixir::kSyncTempoId);
     for (size_t i = 0; i < muteParams.size(); ++i)
         muteParams[i] = parameters.getRawParameterValue (elixir::kMuteIds[i]);
+    for (size_t i = 0; i < soloParams.size(); ++i)
+        soloParams[i] = parameters.getRawParameterValue (elixir::kSoloIds[i]);
 
     for (int o = 0; o < kNumKeyOwners; ++o)
         keyNotes[(size_t) o] = defaultNote (o);
@@ -182,10 +184,16 @@ void ElixirProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Midi
     applyParameters();
 
     const auto source = (elixir::Sequencer::Source) juce::jlimit (0, 2, (int) std::lround (sourceParam->load()));
-    uint32_t muteMask = 0;
+    uint32_t muteMask = 0, soloMask = 0;
     for (int t = 0; t < elixir::NumTracks; ++t)
+    {
         if (muteParams[(size_t) t]->load (std::memory_order_relaxed) > 0.5f)
             muteMask |= 1u << t;
+        if (soloParams[(size_t) t]->load (std::memory_order_relaxed) > 0.5f)
+            soloMask |= 1u << t;
+    }
+    if (soloMask != 0)
+        muteMask |= ~soloMask;   // any track soloed: only soloed tracks play (sequencer only, like mute)
     sequencer.beginBlock (transport, numSamples, source, muteMask);
 
     // Render up to each note or step, so every hit lands on its exact sample.
