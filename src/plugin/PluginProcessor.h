@@ -72,6 +72,21 @@ public:
     std::atomic<double> uiTempo { 120.0 };       // tempo in use
     std::atomic<bool> uiHostTempoKnown { false };
 
+    /** REC: notes played while the sequencer runs are written into the playing pattern. */
+    std::atomic<bool> recEnabled { false };
+    std::atomic<int> recordedHits { 0 };        // bumped on each recorded hit (editor marks the project changed)
+
+    /** Where the PANEL was (voice, page, mode...), so it reopens the same way. Message thread only. */
+    struct PanelState
+    {
+        int voice = 0, page = 0, half = 0, cursor = 0;   // cursor 0-7 within the page
+        bool edit = false;
+        int mode = 0;            // PanelView::Mode
+        int bar = 0;
+        int step = 0;            // STEP mode: selected step (0-63)
+        bool grid = false;       // GRID tab shown
+    } panelState;
+
     juce::AudioProcessorValueTreeState parameters;
     elixir::Sequencer sequencer;
 

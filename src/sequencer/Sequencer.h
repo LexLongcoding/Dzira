@@ -182,6 +182,24 @@ namespace elixir
 
         bool hasHeldKeys() const noexcept { return numHeld > 0; }
 
+        /** REC: write a played hit into the playing pattern at the nearest step (the firmware's
+            quantised recording). If that step is still to come, it's skipped once so the hit isn't
+            heard twice. Returns true if a step was written. */
+        bool recordHit (int track, int sample, uint8_t velocity) noexcept
+        {
+            const int slot = playingSlot();
+            if (! wasPlaying || slot < 0 || track < 0 || track >= kSeqTracks)
+                return false;
+            const int64_t n = (int64_t) std::llround (ppqAt ((double) sample) / kStep);
+            auto& p = patterns[(size_t) slot];
+            const int len = std::max (1, std::min ((int) p.length[track].load (std::memory_order_relaxed), kSeqSteps));
+            const int idx = (int) (((n % len) + len) % len);
+            p.velocity[track][idx].store (std::max<uint8_t> (1, velocity), std::memory_order_relaxed);
+            if (lastFired == kNone || n > lastFired)
+                skipStep[(size_t) track] = n;
+            return true;
+        }
+
         void allKeysUp() noexcept
         {
             numHeld = 0;
@@ -281,6 +299,11 @@ namespace elixir
 
                 if ((mutes >> t) & 1u)
                     continue;
+                if (skipStep[(size_t) t] == n)
+                {
+                    skipStep[(size_t) t] = kNone;   // just recorded live: already heard
+                    continue;
+                }
                 const uint8_t vel = p.velocity[t][idx].load (std::memory_order_relaxed);
                 if (vel == 0)
                     continue;
@@ -341,6 +364,7 @@ namespace elixir
         std::array<int, kPatternSlots> held {};
         int numHeld = 0;
         std::array<int, kSeqTracks> stepIndex {};
+        std::array<int64_t, kSeqTracks> skipStep { kNone, kNone, kNone, kNone, kNone, kNone, kNone };
         int stepSlot = -1;
         uint32_t rng = 0x2545F491u;
     };

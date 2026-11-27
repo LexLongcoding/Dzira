@@ -213,6 +213,34 @@ int main()
         check (ok, "64-step pattern plays all 4 bars in order (97 BPM, 44.1k, block 128)");
     }
 
+    {   // 14: REC: a hit just before step 5 lands on step 5, and isn't heard twice
+        Sequencer seq;
+        Sequencer::Transport tr; tr.playing = true; tr.ppqPerSample = 120.0 / 60.0 / 48000.0;
+        std::vector<Hit> hits;
+        auto fire = [&] (int s, int t, uint8_t v) { hits.push_back ({ s, t, v }); };
+        int64_t total = 0;
+        bool wrote = false;
+        for (int b = 0; b < 400; ++b)   // ~4 s: the first time through and once more
+        {
+            tr.ppq = total * tr.ppqPerSample;
+            seq.beginBlock (tr, 512, Sequencer::SourceInternal, 0);
+            const int64_t at = (int64_t) (sps * 3.8);   // 0.2 of a step before step 5 (index 4)
+            if (! wrote && at >= total && at < total + 512)
+            {
+                seq.run (0, (int) (at - total), fire);
+                wrote = seq.recordHit (2, (int) (at - total), 110);
+                seq.run ((int) (at - total), 512, [&] (int s, int t, uint8_t v) { hits.push_back ({ total + s, t, v }); });
+            }
+            else
+                seq.run (0, 512, [&] (int s, int t, uint8_t v) { hits.push_back ({ total + s, t, v }); });
+            total += 512;
+        }
+        lastHits = hits;
+        check (wrote && seq.patterns[0].velocity[2][4] == 110 && hits.size() == 1
+                   && std::llabs (hits[0].sample - (int64_t) (sps * 20)) <= 1,
+               "REC writes the nearest step and skips it once (heard live, then next bar)");
+    }
+
     std::printf ("\n%s (%d failed)\n", failures == 0 ? "ALL PASS" : "SOME FAILED", failures);
     return failures == 0 ? 0 : 1;
 }

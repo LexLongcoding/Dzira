@@ -65,7 +65,14 @@ juce_add_plugin(Elixir
 )
 
 juce_add_binary_data(ElixirAssets
-    SOURCES assets/elixir-icon.svg
+    SOURCES
+        assets/elixir-icon.svg
+        assets/fonts/SpaceGrotesk-Bold.ttf
+        assets/fonts/Inter-Regular.otf
+        assets/fonts/Inter-SemiBold.otf
+        assets/fonts/Inter-Bold.otf
+        assets/fonts/JetBrainsMono-Regular.ttf
+        assets/fonts/JetBrainsMono-SemiBold.ttf
 )
 
 target_sources(Elixir PRIVATE
@@ -74,6 +81,8 @@ target_sources(Elixir PRIVATE
     src/ui/PluginEditor.cpp
     src/ui/NoteMapPanel.cpp
     src/ui/SequencerPanel.cpp
+    src/ui/PanelView.cpp
+    src/ui/Theme.cpp
 )
 
 target_include_directories(Elixir PRIVATE src)

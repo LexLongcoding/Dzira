@@ -232,6 +232,8 @@ void ElixirProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Midi
                 renderSegment (buffer, pos, juce::jmax (pos, at));
                 pos = juce::jmax (pos, at);
                 adapter.trigger (owner, msg.getVelocity());
+                if (recEnabled.load (std::memory_order_relaxed) && sequencer.recordHit (owner, at, msg.getVelocity()))
+                    recordedHits.fetch_add (1, std::memory_order_relaxed);
             }
         }
         else if (msg.isNoteOff())

@@ -2,55 +2,156 @@
 #include "plugin/PluginProcessor.h"
 #include <BinaryData.h>
 
-namespace colours
+void ElixirEditor::Segment::paint (juce::Graphics& g)
 {
-    const juce::Colour panel   { 0xff1d1a25 };
-    const juce::Colour accent  { 0xffa066ff };
-    const juce::Colour text    { 0xffe9e6f0 };
-    const juce::Colour muted   { 0xffa39db3 };
+    auto r = getLocalBounds().toFloat();
+    if (selected)
+    {
+        g.setColour (theme::accent);
+        g.fillRoundedRectangle (r, 8.0f);
+    }
+    else if (isMouseOver())
+    {
+        g.setColour (theme::surface);
+        g.fillRoundedRectangle (r, 8.0f);
+    }
+    g.setColour (selected ? juce::Colour (0xff120a1f) : theme::label);
+    g.setFont (theme::ui (12.0f, true));
+    g.drawText (text, getLocalBounds(), juce::Justification::centred);
 }
 
-namespace
+void ElixirEditor::Root::paint (juce::Graphics& g)
 {
-    constexpr int kHeaderHeight = 72;
+    g.fillAll (theme::background);
+
+    if (icon != nullptr)
+        icon->drawWithin (g, { 24.0f, 21.0f, 34.0f, 38.0f }, juce::RectanglePlacement::centred, 1.0f);
+
+    g.setColour (juce::Colour (0xfff1ecfa));
+    g.setFont (theme::wordmark (24.0f));
+    g.drawText ("E L I X I R", 70, 22, 200, 24, juce::Justification::centredLeft);
+    g.setColour (theme::muted);
+    g.setFont (theme::ui (10.0f));
+    g.drawText ("D I G I T A L   D R U M   S Y N T H E S I Z E R", 70, 46, 320, 12, juce::Justification::centredLeft);
+
+    for (auto box : { tabsBox, sourceBox })
+    {
+        g.setColour (juce::Colour (0xff15121b));
+        g.fillRoundedRectangle (box.toFloat(), 10.0f);
+        g.setColour (theme::panelEdge);
+        g.drawRoundedRectangle (box.toFloat().reduced (0.5f), 10.0f, 1.0f);
+    }
+
+    g.setColour (juce::Colour (0xff120a1f));
+    g.fillRoundedRectangle (tempoBox.toFloat(), 8.0f);
+    g.setColour (theme::panelEdge);
+    g.drawRoundedRectangle (tempoBox.toFloat().reduced (0.5f), 8.0f, 1.0f);
+    g.setColour (theme::glow);
+    g.setFont (theme::mono (13.0f));
+    g.drawText (tempoText, tempoBox, juce::Justification::centred);
+
+    g.setColour (theme::section);
+    g.setFont (theme::ui (10.0f));
+    g.drawText ("SOURCE", sourceBox.getX() - 56, sourceBox.getY(), 50, sourceBox.getHeight(), juce::Justification::centredRight);
+}
+
+void ElixirEditor::GridView::paint (juce::Graphics& g)
+{
+    g.setColour (theme::panel);
+    g.fillRoundedRectangle (getLocalBounds().toFloat(), 16.0f);
+    g.setColour (theme::panelEdge);
+    g.drawRoundedRectangle (getLocalBounds().toFloat().reduced (0.5f), 16.0f, 1.0f);
 }
 
 ElixirEditor::ElixirEditor (ElixirProcessor& p)
-    : AudioProcessorEditor (p), noteMap (p), sequencer (p), generic (p)
+    : AudioProcessorEditor (p), processor (p), panelView (p), gridView (p)
 {
-    icon = juce::Drawable::createFromImageData (BinaryData::elixiricon_svg,
-                                                BinaryData::elixiricon_svgSize);
-    addAndMakeVisible (noteMap);
-    addAndMakeVisible (sequencer);
-    addAndMakeVisible (generic);
+    root.icon = juce::Drawable::createFromImageData (BinaryData::elixiricon_svg, BinaryData::elixiricon_svgSize);
+    addAndMakeVisible (root);
+    root.setBounds (0, 0, kWidth, kHeight);
+
+    root.addAndMakeVisible (panelView);
+    root.addChildComponent (gridView);
+    panelView.setBounds (16, 78, kWidth - 32, kHeight - 94);
+    gridView.setBounds (panelView.getBounds());
+
+    // tabs
+    root.tabsBox = { 700, 22, 150, 36 };
+    tabPanel.text = "PANEL";
+    tabGrid.text = "GRID";
+    tabPanel.onClick = [this] { showGrid (false); };
+    tabGrid.onClick = [this] { showGrid (true); };
+    tabPanel.setBounds (703, 25, 72, 30);
+    tabGrid.setBounds (775, 25, 72, 30);
+    root.addAndMakeVisible (tabPanel);
+    root.addAndMakeVisible (tabGrid);
+
+    // SOURCE
+    root.sourceBox = { 920, 22, 210, 36 };
+    const char* names[] = { "INTERNAL", "MIDI", "BOTH" };
+    for (int i = 0; i < 3; ++i)
+    {
+        auto& s = source[(size_t) i];
+        s.text = names[i];
+        s.setBounds (923 + i * 68, 25, i == 0 ? 72 : 64, 30);
+        s.onClick = [this, i]
+        {
+            if (auto* prm = processor.parameters.getParameter (elixir::kSourceId))
+            {
+                prm->beginChangeGesture();
+                prm->setValueNotifyingHost (prm->convertTo0to1 ((float) i));
+                prm->endChangeGesture();
+            }
+        };
+        root.addAndMakeVisible (s);
+    }
+    source[0].setTooltip ("Internal: the selected pattern plays with the transport; drum notes are ignored.");
+    source[1].setTooltip ("MIDI: drum notes play sounds; a pattern plays while its trigger key is held.");
+    source[2].setTooltip ("Both: the selected pattern plays and drum notes play sounds too.");
+
+    root.tempoBox = { 1142, 22, 122, 36 };
+
+    showGrid (processor.panelState.grid);
+
     setResizable (true, true);
-    setResizeLimits (720, 700, 2400, 2400);
-    setSize (800, 960);
+    getConstrainer()->setFixedAspectRatio ((double) kWidth / kHeight);
+    setResizeLimits (800, 525, 2560, 1680);
+    setSize (kWidth, kHeight);
+    startTimerHz (10);
 }
 
-void ElixirEditor::paint (juce::Graphics& g)
+void ElixirEditor::showGrid (bool grid)
 {
-    g.fillAll (colours::panel);
+    processor.panelState.grid = grid;
+    panelView.setVisible (! grid);
+    gridView.setVisible (grid);
+    tabPanel.selected = ! grid;
+    tabGrid.selected = grid;
+    tabPanel.repaint();
+    tabGrid.repaint();
+}
 
-    auto header = getLocalBounds().removeFromTop (kHeaderHeight).reduced (16, 10);
+void ElixirEditor::timerCallback()
+{
+    const int src = juce::roundToInt (processor.parameters.getRawParameterValue (elixir::kSourceId)->load());
+    for (int i = 0; i < 3; ++i)
+        if (source[(size_t) i].selected != (src == i))
+        {
+            source[(size_t) i].selected = src == i;
+            source[(size_t) i].repaint();
+        }
 
-    if (icon != nullptr)
-        icon->drawWithin (g, header.removeFromLeft (48).toFloat(), juce::RectanglePlacement::centred, 1.0f);
-
-    header.removeFromLeft (12);
-    g.setColour (colours::text);
-    g.setFont (juce::FontOptions (28.0f, juce::Font::bold));
-    g.drawText ("ELIXIR", header.removeFromLeft (140), juce::Justification::centredLeft);
-
-    g.setColour (colours::muted);
-    g.setFont (juce::FontOptions (13.0f));
-    g.drawText ("v" JucePlugin_VersionString, header, juce::Justification::centredRight);
+    const bool sync = processor.parameters.getRawParameterValue (elixir::kSyncTempoId)->load() > 0.5f;
+    const auto text = juce::String (sync && processor.uiHostTempoKnown.load() ? "SYNC " : "")
+                      + juce::String (processor.uiTempo.load(), 1) + " BPM";
+    if (text != root.tempoText)
+    {
+        root.tempoText = text;
+        root.repaint (root.tempoBox);
+    }
 }
 
 void ElixirEditor::resized()
 {
-    auto area = getLocalBounds().withTrimmedTop (kHeaderHeight);
-    noteMap.setBounds (area.removeFromTop (100));
-    sequencer.setBounds (area.removeFromTop (390).withTrimmedTop (4));
-    generic.setBounds (area.withTrimmedTop (6));
+    root.setTransform (juce::AffineTransform::scale ((float) getWidth() / (float) kWidth));
 }

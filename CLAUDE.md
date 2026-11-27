@@ -170,6 +170,22 @@ Elixir/
   - TEMPO (`seq_tempo`, 40-300, default 120) + SYNC (`seq_sync_tempo`, default on): with the DAW
     stopped, PLAY uses the DAW's tempo if SYNC is on and the host reports one, else TEMPO. While the DAW
     plays, its tempo is always used. The chosen tempo also feeds the engine (LFO sync).
+- [ ] Milestone 6: UI. Step 1 PANEL view done (Nov 26 2026); next: GRID restyle, then MIDI Learn.
+  - Owner: "look like the design canvas and follow the LXR workflow as close as we can".
+  - Window = 1280x840 design layout scaled as one piece (fixed aspect, resizable). Top strip: logo,
+    PANEL/GRID tabs, SOURCE, tempo readout. GRID tab = old NoteMap + SequencerPanel until step 2.
+  - `ui/PanelView`: menu pages come from the firmware (`tools/extract_menu.py` -> `ui/MenuPages.inc`:
+    per voice page x SELECT page, 8 params with firmware short/long names and display types).
+    Workflow per firmware buttonHandler/menu.c: SELECT again = params 5-8; knobs edit the 4 shown;
+    encoder moves cursor through all of the voice's params, click = edit mode; VOICE again = STEP
+    mode (step buttons pick a step: VEL/PRB); PERF: BPM/SRT/SHF on knobs, voice buttons mute;
+    SHIFT (latched by click) + step 12 CONFIG / 14 LAST STEP (again = all tracks) / 16 PATTERN;
+    SHIFT+voice = mute; COPY then source + target (voice, step, pattern); SHIFT+COPY = CLEAR
+    (encoder picks track/pattern); REC writes played drum notes to the nearest step (skips it once);
+    PLAY = own clock. MIX page: LEN = sequencer track length, NTE = note map, CH shows "all".
+    Not available (shown "---"): NTE/FLM/SHF per step, roll, morph, audio-out routing, KIT/SONG, LOAD/SAVE.
+  - Fonts bundled from upstream (SIL OFL, licences in assets/fonts): Space Grotesk Bold, Inter
+    3.19 Regular/SemiBold/Bold, JetBrains Mono Regular/SemiBold (static files, not variable).
 - Firmware: `third_party/lxr02-firmware` = github.com/erica-synths/lxr-desktop-app (submodule).
   License **GPL-3.0-only** plus section 7 terms: no use of "Erica Synths"/"LXR"/"LXR-02" names
   or logos implying affiliation (truthful compatibility statements OK); modified versions must be
