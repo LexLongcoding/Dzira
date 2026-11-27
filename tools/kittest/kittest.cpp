@@ -199,6 +199,28 @@ int main()
                "St2 falls back to the main output when Out 2 is off, and plays on Out 2 when it's on");
     }
 
+    {
+        // owner bug: coming from MIX 2/2 (knobs on slots 5-8), SAVE's knobs pointed at empty slots
+        auto pk = std::make_unique<ElixirProcessor>();
+        auto& m = pk->panelModel();
+        bool onSecondHalf = true, knobsUsable = true;
+        for (int mode : { 3, 2 })
+        {
+            m.modePressed (0);  // VOICE (leaves SAVE/LOAD, so the next press enters the mode)
+            if (pk->panelState.mode != PanelModes::Voice) m.modePressed (0);
+            m.selectPressed (7);
+            if (pk->panelState.half == 0) m.selectPressed (7);    // MIX again: second half (OUT, LEN, ...)
+            onSecondHalf = onSecondHalf && pk->panelState.half == 1;
+            m.modePressed (mode);
+            int lo = 0, hi = 0;
+            m.rangeOf (m.knobTarget (0), lo, hi);
+            knobsUsable = knobsUsable && hi > lo && m.knobTarget (0).kind == PanelModes::Target::FileKind;
+            if (mode == 3)
+                knobsUsable = knobsUsable && m.knobTarget (2).kind == PanelModes::Target::SaveChar;
+        }
+        check (onSecondHalf && knobsUsable, "LOAD/SAVE knobs work after coming from a page's second half");
+    }
+
     dir.deleteRecursively();
     std::printf ("\n%s (%d failed)\n", failures == 0 ? "ALL PASS" : "SOME FAILED", failures);
     return failures == 0 ? 0 : 1;

@@ -563,12 +563,16 @@ void PanelModel::modePressed (int mode)
         case 2:   // LOAD; pressed again: load the entry shown
             if (st.mode == Load) { executeLoad(); break; }
             st.mode = Load;
+            st.half = 0;      // the 4 knobs must be on TYP/NUM, not the second half of the last page
+            st.cursor = 0;
             if (fileKind > 3) fileKind = 0;
             refreshFiles();
             break;
         case 3:   // SAVE; pressed again: save
             if (st.mode == Save) { executeSave(); break; }
             st.mode = Save;
+            st.half = 0;      // the 4 knobs must be on TYP/POS/CHR, not the second half of the last page
+            st.cursor = 0;
             if (fileKind == 1) fileKind = 0;
             saveName = fileKind == 0 ? processor.getKitName() : (fileKind == 2 ? juce::String ("PATTERNS") : juce::String ("SETUP"));
             saveCursor = 0;
@@ -643,10 +647,10 @@ bool PanelModel::stepPressed (int index, bool popup)
         shiftOn = false;
         switch (index + 1)
         {
-            case 8:  st.mode = Load; fileKind = 0; refreshFiles(); break;   // KIT: the kit list
+            case 8:  st.mode = Load; st.half = 0; st.cursor = 0; fileKind = 0; refreshFiles(); break;   // KIT: the kit list
             case 10: showNotYet ("SONG: pattern chains aren't in Elixir yet."); break;
-            case 9:  st.mode = Load; fileKind = 1; fileIndex = 0; refreshFiles(); break;   // MORPH: the morph kit list
-            case 11: st.mode = Load; fileKind = 3; fileIndex = 0; refreshFiles(); break;   // PROJECT: setups
+            case 9:  st.mode = Load; st.half = 0; st.cursor = 0; fileKind = 1; fileIndex = 0; refreshFiles(); break;   // MORPH: the morph kit list
+            case 11: st.mode = Load; st.half = 0; st.cursor = 0; fileKind = 3; fileIndex = 0; refreshFiles(); break;   // PROJECT: setups
             case 12: st.mode = Config; st.cursor = 0; st.half = 0; st.edit = false; break;
             case 15:   // FX page; pressed again: its other 4 parameters
                 if (st.mode == Fx && pageHasSecondHalf (0)) { st.half = 1 - st.half; st.cursor = st.half * 4; }
