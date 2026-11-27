@@ -16,6 +16,14 @@ namespace elixir
             return index < kNumModTargets ? kModTargets[index].param : (uint16_t) PAR_NONE;
         }
 
+        /** A voice's velocity target: the firmware's menu only offers that voice's own parameters, so a
+            target on another voice (old projects, automation) counts as "Off". */
+        uint16_t veloTarget (uint8_t index, int voice) noexcept
+        {
+            return index < kNumModTargets && kModTargets[index].voice == voice ? kModTargets[index].param
+                                                                                : (uint16_t) PAR_NONE;
+        }
+
         /** float -> uint8_t on the ARM chip: convert to uint32 (saturating), keep the low byte. */
         uint8_t toU8 (float x) noexcept { return (uint8_t) toU32 (x); }
 
@@ -326,7 +334,7 @@ namespace elixir
 
         // velocity modulation, applied straight away
         veloLastVal[(size_t) v] = velocity / 127.f;
-        if (const auto dest = targetParam (knobs[PAR_VEL_DEST_1 + v]))
+        if (const auto dest = veloTarget (knobs[PAR_VEL_DEST_1 + v], v))
             modulate (dest, veloAmount[(size_t) v], veloLastVal[(size_t) v]);
 
         switch (track)
@@ -354,7 +362,7 @@ namespace elixir
         std::array<uint16_t, 2 * kNumVoices> dest {};
         for (int v = 0; v < kNumVoices; ++v)
         {
-            dest[(size_t) v] = targetParam (knobs[PAR_VEL_DEST_1 + v]);
+            dest[(size_t) v] = veloTarget (knobs[PAR_VEL_DEST_1 + v], v);
             dest[(size_t) (kNumVoices + v)] = targetParam (knobs[PAR_TARGET_LFO1 + v]);
         }
 

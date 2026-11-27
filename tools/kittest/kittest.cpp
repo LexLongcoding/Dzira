@@ -221,6 +221,55 @@ int main()
         check (onSecondHalf && knobsUsable, "LOAD/SAVE knobs work after coming from a page's second half");
     }
 
+    {
+        // owner bug: CY's MOD page DST could pick another voice's parameter ("D1 Coarse"), so cymbal
+        // hits changed D1. Like the firmware's menu, DST only offers Off + the voice's own targets...
+        auto pk = std::make_unique<ElixirProcessor>();
+        auto& m = pk->panelModel();
+        m.voicePressed (4);     // CY
+        m.selectPressed (2);    // MOD
+        PanelModes::Target dst;
+        for (int slot = 0; slot < 8; ++slot)
+            if (m.currentTargets()[(size_t) slot].kind == PanelModes::Target::VeloDest)
+                dst = m.currentTargets()[(size_t) slot];
+        bool ownOnly = dst.kind == PanelModes::Target::VeloDest;
+        int lo = 0, hi = 0;
+        m.rangeOf (dst, lo, hi);
+        for (int v = 0; v <= hi && ownOnly; ++v)
+        {
+            m.setValue (dst, v);
+            const int idx = value (*pk, "cy_mod_velo_dest");
+            ownOnly = (v == 0 && idx == 0) || (v > 0 && elixir::fwp::kModTargets[idx].voice == 4);
+        }
+        check (ownOnly && hi > 10, "CY's velocity DST only offers Off and CY's own parameters");
+
+        // ...and the engine ignores a cross-voice target (old projects, automation)
+        auto render = [] (float cyDest)
+        {
+            auto q = std::make_unique<ElixirProcessor>();
+            set (*q, "cy_mod_velo_dest", cyDest);
+            set (*q, "cy_mod_velo_amount", 127.0f);
+            set (*q, "cy_mix_out", 1.0f);       // CY on St2 (falls back to main): keep it, D1 is what we compare
+            q->prepareToPlay (44100.0, 512);
+            std::vector<float> out;
+            for (int b = 0; b < 20; ++b)
+            {
+                juce::AudioBuffer<float> buffer (2, 512);
+                buffer.clear();
+                juce::MidiBuffer midi;
+                if (b == 0)
+                {
+                    midi.addEvent (juce::MidiMessage::noteOn (10, 39, (juce::uint8) 127), 0);   // CY first
+                    midi.addEvent (juce::MidiMessage::noteOn (10, 36, (juce::uint8) 127), 0);   // then D1
+                }
+                q->processBlock (buffer, midi);
+                out.insert (out.end(), buffer.getReadPointer (0), buffer.getReadPointer (0) + 512);
+            }
+            return out;
+        };
+        check (render (0.0f) == render (2.0f), "a CY velocity target on D1 (\"D1 Coarse\") doesn't change D1");
+    }
+
     dir.deleteRecursively();
     std::printf ("\n%s (%d failed)\n", failures == 0 ? "ALL PASS" : "SOME FAILED", failures);
     return failures == 0 ? 0 : 1;

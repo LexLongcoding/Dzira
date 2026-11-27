@@ -75,6 +75,13 @@ PanelModel::Target PanelModel::targetFor (const MenuEntry& e) const
         t.voice = e.par - PAR_TARGET_LFO1;
         t.param = paramByPar.count (e.par) ? paramByPar.at (e.par) : nullptr;
     }
+    else if (e.par >= PAR_VEL_DEST_1 && e.par <= PAR_VEL_DEST_6)
+    {
+        // like the firmware's menu: only "Off" or one of this voice's own parameters
+        t.kind = Target::VeloDest;
+        t.voice = e.par - PAR_VEL_DEST_1;
+        t.param = paramByPar.count (e.par) ? paramByPar.at (e.par) : nullptr;
+    }
     else if (e.par == PAR_TRACK_LENGTH)
     {
         t.kind = Target::TrackLength;
@@ -179,6 +186,10 @@ void PanelModel::rangeOf (const Target& t, int& lo, int& hi) const
             hi = juce::jmax (0, n - 1);
             break;
         }
+        case Target::VeloDest:
+            for (int i = 0; i < elixir::fwp::kNumModTargets; ++i)
+                if (kModTargets[i].voice == t.voice) ++hi;     // 0 = off, 1..n = this voice's targets
+            break;
         case Target::TrackLength: lo = 1; hi = elixir::kSeqSteps; break;
         case Target::TrackNote: hi = 127; break;
         case Target::StepVelocity: hi = 127; break;
@@ -212,6 +223,16 @@ int PanelModel::valueOf (const Target& t) const
             int pos = 0;
             for (int i = 0; i < idx; ++i)
                 if (kModTargets[i].voice == voice) ++pos;
+            return pos;
+        }
+        case Target::VeloDest:
+        {
+            const int idx = t.param != nullptr ? juce::roundToInt (t.param->convertFrom0to1 (t.param->getValue())) : 0;
+            if (idx <= 0 || idx >= elixir::fwp::kNumModTargets || kModTargets[idx].voice != t.voice)
+                return 0;
+            int pos = 1;
+            for (int i = 0; i < idx; ++i)
+                if (kModTargets[i].voice == t.voice) ++pos;
             return pos;
         }
         case Target::TrackLength: return pattern().length[t.track].load();
@@ -275,6 +296,18 @@ juce::String PanelModel::textOf (const Target& t) const
                     return s.fromFirstOccurrenceOf (" ", false, false);
             return s;
         }
+        case Target::VeloDest:
+        {
+            if (v == 0) return "Off";
+            int pos = 0;
+            for (int i = 0; i < elixir::fwp::kNumModTargets; ++i)
+                if (kModTargets[i].voice == t.voice && ++pos == v)
+                {
+                    const juce::String s (kModTargets[i].label);
+                    return s.fromFirstOccurrenceOf (" ", false, false);   // "D1 Coarse" -> "Coarse"
+                }
+            return "Off";
+        }
         case Target::TrackNote: return juce::MidiMessage::getMidiNoteName (v, true, true, 3) + " " + juce::String (v);
         case Target::StepVelocity: return v == 0 ? "off" : juce::String (v);
         case Target::StepProbability: return juce::String (v) + "%";
@@ -295,7 +328,8 @@ void PanelModel::beginGesture (const Target& t)
     if (t.kind == Target::Tempo) prm = tempoParam;
     if (t.kind == Target::LfoVoice || t.kind == Target::LfoDest)
         prm = paramByPar.count (PAR_TARGET_LFO1 + t.voice) ? paramByPar.at (PAR_TARGET_LFO1 + t.voice) : nullptr;
-    if (prm != nullptr && (t.kind == Target::Param || t.kind == Target::Tempo || t.kind == Target::LfoVoice || t.kind == Target::LfoDest))
+    if (prm != nullptr && (t.kind == Target::Param || t.kind == Target::Tempo || t.kind == Target::LfoVoice || t.kind == Target::LfoDest
+                           || t.kind == Target::VeloDest))
         prm->beginChangeGesture();
 }
 
@@ -305,7 +339,8 @@ void PanelModel::endGesture (const Target& t)
     if (t.kind == Target::Tempo) prm = tempoParam;
     if (t.kind == Target::LfoVoice || t.kind == Target::LfoDest)
         prm = paramByPar.count (PAR_TARGET_LFO1 + t.voice) ? paramByPar.at (PAR_TARGET_LFO1 + t.voice) : nullptr;
-    if (prm != nullptr && (t.kind == Target::Param || t.kind == Target::Tempo || t.kind == Target::LfoVoice || t.kind == Target::LfoDest))
+    if (prm != nullptr && (t.kind == Target::Param || t.kind == Target::Tempo || t.kind == Target::LfoVoice || t.kind == Target::LfoDest
+                           || t.kind == Target::VeloDest))
         prm->endChangeGesture();
 }
 
@@ -354,6 +389,16 @@ void PanelModel::setValue (const Target& t, int v)
                     ++pos;
                 }
             target->setValueNotifyingHost (target->convertTo0to1 ((float) idx));
+            break;
+        }
+        case Target::VeloDest:
+        {
+            if (t.param == nullptr) break;
+            int idx = 0, pos = 0;
+            if (v > 0)
+                for (int i = 0; i < elixir::fwp::kNumModTargets; ++i)
+                    if (kModTargets[i].voice == t.voice && ++pos == v) { idx = i; break; }
+            t.param->setValueNotifyingHost (t.param->convertTo0to1 ((float) idx));
             break;
         }
         case Target::TrackLength:
@@ -810,7 +855,9 @@ bool PanelModel::lfoUnrouted() const
 {
     const int voice = st.voice >= 6 ? 5 : st.voice;   // CH and OH share the hihat's LFO
     const auto it = paramByPar.find (elixir::fwp::PAR_TARGET_LFO1 + voice);
-    return it != paramByPar.end() && juce::roundToInt (it->second->convertFrom0to1 (it->second->getValue())) == 0;
+    if (it == paramByPar.end()) return false;
+    const int idx = juce::roundToInt (it->second->convertFrom0to1 (it->second->getValue()));
+    return idx <= 0 || idx >= elixir::fwp::kNumModTargets || kModTargets[idx].voice != voice;   // other voices' targets do nothing
 }
 
 bool PanelModel::veloUnrouted() const
