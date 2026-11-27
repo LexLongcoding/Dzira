@@ -59,6 +59,9 @@ private:
     void copyPressed();
     void executeClear();
     void showNotYet (const juce::String& what);
+    bool lfoUnrouted() const;     // this voice's LFO has DST "Off"
+    bool veloUnrouted() const;    // this voice's velocity has DST "Off"
+    void hintIfUnrouted (int slot);
 
     // MIDI Learn
     /** On top of the panel while MIDI LEARN is on: catches clicks on knobs and faders (to pick what to

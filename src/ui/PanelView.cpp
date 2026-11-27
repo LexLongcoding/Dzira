@@ -44,6 +44,7 @@ PanelView::PanelView (ElixirProcessor& p) : processor (p), model (p.panelModel()
             while (acc <= -perStep) { acc += perStep; --steps; }
             if (steps != 0)
             {
+                hintIfUnrouted (st.half * 4 + i);
                 nudge (t, steps);
                 refresh();
             }
@@ -79,6 +80,7 @@ PanelView::PanelView (ElixirProcessor& p) : processor (p), model (p.panelModel()
         else if (st.edit)
         {
             const auto t = currentTargets()[(size_t) st.cursor];
+            hintIfUnrouted (st.cursor);
             beginGesture (t);
             nudge (t, dir);
             endGesture (t);
@@ -503,6 +505,39 @@ void PanelView::executeClear()
     markChanged();
 }
 
+bool PanelView::lfoUnrouted() const
+{
+    const int voice = st.voice >= 6 ? 5 : st.voice;   // CH and OH share the hihat's LFO
+    const auto it = model.paramByPar.find (elixir::fwp::PAR_TARGET_LFO1 + voice);
+    return it != model.paramByPar.end() && juce::roundToInt (it->second->convertFrom0to1 (it->second->getValue())) == 0;
+}
+
+bool PanelView::veloUnrouted() const
+{
+    const int voice = st.voice >= 6 ? 5 : st.voice;
+    const auto it = model.paramByPar.find (elixir::fwp::PAR_VEL_DEST_1 + voice);
+    return it != model.paramByPar.end() && juce::roundToInt (it->second->convertFrom0to1 (it->second->getValue())) == 0;
+}
+
+void PanelView::hintIfUnrouted (int slot)
+{
+    if (st.mode != Voice)
+        return;
+    const auto& e = PanelModel::menuEntry (st.voice, st.page, slot);
+    using namespace elixir::fwp;
+    const int voice = st.voice >= 6 ? 5 : st.voice;
+    const bool lfoKnob = st.page == 6 && (e.par == PAR_FREQ_LFO1 + voice || e.par == PAR_AMOUNT_LFO1 + voice
+                                          || e.par == PAR_WAVE_LFO1 + voice || e.par == PAR_SYNC_LFO1 + voice);
+    const bool veloKnob = e.par == PAR_VELO_MOD_AMT_1 + voice;
+    if (lfoKnob && lfoUnrouted())
+        flash = "This LFO has no destination yet.\nPress LFO again (page 2/2), then set\nVOI (voice) and DST (parameter).";
+    else if (veloKnob && veloUnrouted())
+        flash = "Velocity has no destination yet:\nset DST (to the left) first.";
+    else
+        return;
+    messageTimer = 120;   // 4 seconds
+}
+
 void PanelView::showNotYet (const juce::String& what)
 {
     notYetText = what;
@@ -578,6 +613,8 @@ void PanelView::updateDisplay()
             c.titleLeft = kVoiceLong[st.voice];
             c.titleRight = juce::String (kPageNames[st.page]) + (pageHasSecondHalf (st.page) ? (st.half == 0 ? " 1/2" : " 2/2") : "");
             fillColumns();
+            if (st.page == 6 && lfoUnrouted())
+                c.titleRight = juce::String ("LFO ") + (st.half == 0 ? "1/2" : "2/2") + juce::String::fromUTF8 (" \xc2\xb7 NO DST");
             if (st.edit && targets[(size_t) st.cursor].kind != Target::None)
                 c.titleRight = targets[(size_t) st.cursor].longName.toUpperCase();
             bool empty = true;

@@ -177,6 +177,10 @@ Elixir/
     SWING (shown as %, 50-83, drag/wheel), PLAY, CLEAR x2; rows: name (click = show voice on PANEL),
     note (click = learn / pick / reset GM), M / S, 16 cells (cycle, drag-paint, right-click probability),
     length (drag/wheel/menu). Solo added: `seq_solo_*` params (sequencer only; any solo mutes the rest).
+  - LFO checked end to end (owner thought it did nothing): `elixir_lfotest` sets D1's LFO via PanelModel
+    and measures pitch movement - works. Cause: init kit has LFO DST = Off and FRQ = 0 (hardware default).
+    PANEL now shows "LFO x/2 · NO DST" and a 4 s hint when FRQ/SNC/MOD/WAV (or velocity AMT with DST Off)
+    is turned. Owner has no controller buttons, so button/step MIDI Learn is not a priority.
   - MIDI Learn (`plugin/MidiLearn`): targets "knob1-4" (follow the display, RELATIVE like the LXR's pots
     via `PanelModel::knobTarget`; CC 0/127 = end stops) and "param:<id>" (absolute; faders, or a knob
     locked to one parameter via right-click). One CC per control (re-learn moves it). CCs: audio thread
