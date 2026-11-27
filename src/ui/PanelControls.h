@@ -336,10 +336,12 @@ namespace panel
         bool recording = false;
     };
 
-    class Display final : public juce::Component
+    class Display final : public juce::Component, public juce::SettableTooltipClient
     {
     public:
         DisplayContent content;
+        std::function<void()> onRightClick;
+        void mouseDown (const juce::MouseEvent& e) override { if (e.mods.isPopupMenu() && onRightClick) onRightClick(); }
 
         void paint (juce::Graphics& g) override
         {

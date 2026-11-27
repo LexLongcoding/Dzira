@@ -208,6 +208,17 @@ Elixir/
     Not available (shown "---"): NTE/FLM/SHF per step, roll, morph, audio-out routing, KIT/SONG, LOAD/SAVE.
   - Fonts bundled from upstream (SIL OFL, licences in assets/fonts): Space Grotesk Bold, Inter
     3.19 Regular/SemiBold/Bold, JetBrains Mono Regular/SemiBold (static files, not variable).
+- [ ] Milestone 7: Polish (started Nov 26 2026, owner asleep; working through the list).
+  - Kits/presets: kits ARE LXR .SND files (8-byte name + 247 bytes = kit[par], from presetManager.c),
+    so hardware SD-card kits load and Elixir kits load on the hardware. Pattern sets `.elxpat` (XML),
+    setups `.elixir` (full state XML). Folders: Documents/Elixir/Kits|Patterns|Setups.
+    PANEL LOAD/SAVE: knob TYP (kit / morph / pat / setup), NUM or POS+CHR (8-char name, LXR charset);
+    encoder turns, click or the mode button again = do it; SAVE asks again before overwriting;
+    right-click display = load/save via file chooser, type name, open folder. SHIFT+8 KIT = kit list.
+    Unused kit bytes kept in `kitExtras`; LFO voice byte written as target voice+1 like the LXR.
+  - Morph (LXR X-fade): param `morph` 0-255 (PERF XFD), morph kit loaded via LOAD > morph (or "THIS KIT");
+    firmware interpolate() per parameter in applyParameters, except mod targets and audio outs.
+    State child `Kit` (name, extras, morph kit). `elixir_kittest` = 9 checks, all pass.
 - Firmware: `third_party/lxr02-firmware` = github.com/erica-synths/lxr-desktop-app (submodule).
   License **GPL-3.0-only** plus section 7 terms: no use of "Erica Synths"/"LXR"/"LXR-02" names
   or logos implying affiliation (truthful compatibility statements OK); modified versions must be

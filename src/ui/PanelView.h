@@ -64,6 +64,8 @@ private:
     struct Learnable { juce::Rectangle<float> area; bool round; juce::String target; };
     std::vector<Learnable> learnables() const;
     void showLearnMenu (const juce::String& target);
+    void showDisplayMenu();
+    std::unique_ptr<juce::FileChooser> chooser;
     juce::String learnTargetAt (juce::Point<int>) const;
     static juce::String knobTarget (int knob) { return "knob" + juce::String (knob + 1); }
     juce::String faderTarget (int fader) const;

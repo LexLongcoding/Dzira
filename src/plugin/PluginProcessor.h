@@ -65,6 +65,33 @@ public:
     void startLearn (int owner) noexcept { learnOwner = owner; }
     int getLearnTrack() const noexcept { return learnOwner.load(); }
 
+    // ---- kits (LXR .SND files), pattern sets, whole setups, morph kit -------------------------
+    struct Kit
+    {
+        juce::String name;
+        std::array<uint8_t, elixir::fwp::kNumSoundParams> values {};
+    };
+    enum class FileKind { Kit, MorphKit, Patterns, Setup };
+
+    static juce::File folderFor (FileKind);           // Documents/Elixir/Kits, Patterns, Setups
+    static juce::String extensionFor (FileKind);      // .SND, .elxpat, .elixir
+    static bool readSnd (const juce::File&, Kit&);    // the LXR's kit file: 8-char name + 247 bytes
+    static bool writeSnd (const juce::File&, const Kit&);
+
+    Kit currentKit() const;                           // the sound parameters as an LXR kit
+    void applyKit (const Kit&);                       // load a kit into the sound parameters
+    void setMorphKit (const Kit&);
+    juce::String getMorphKitName() const { return morphKitName; }
+    bool hasMorph() const noexcept { return hasMorphKit.load(); }
+    juce::String getKitName() const { return kitName; }
+    void setKitName (const juce::String& n) { kitName = n; }
+
+    bool loadFile (FileKind, const juce::File&);
+    bool saveFile (FileKind, const juce::File&, const juce::String& name);
+
+    juce::ValueTree patternsToTree() const;
+    void patternsFromTree (const juce::ValueTree&);
+
     /** Tell the host the project changed (pattern edits and note maps aren't DAW parameters). */
     void markStateChanged();
 
@@ -107,6 +134,13 @@ private:
     double currentRate = 44100.0;
     bool wasTransportPlaying = false;
     std::unique_ptr<PanelModel> model;
+    std::array<std::atomic<uint8_t>, elixir::fwp::kNumSoundParams> morphKit {};
+    std::atomic<bool> hasMorphKit { false };
+    std::atomic<float>* morphParam = nullptr;
+    juce::String morphKitName, kitName { "INIT" };
+    std::array<uint8_t, elixir::fwp::kNumSoundParams> kitExtras {};   // kit bytes Elixir doesn't use (kept for saving)
+    juce::ValueTree fullState();
+    void restoreState (juce::ValueTree);
     std::unique_ptr<MidiLearn> learn;
     bool freeRunning = false;
     double freePpq = 0.0;

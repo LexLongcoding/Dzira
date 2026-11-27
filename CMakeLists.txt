@@ -120,3 +120,10 @@ target_include_directories(elixir_lfotest PRIVATE src)
 target_link_libraries(elixir_lfotest PRIVATE Elixir juce::juce_audio_utils juce::juce_dsp
     juce::juce_recommended_config_flags)
 target_compile_definitions(elixir_lfotest PRIVATE JUCE_STANDALONE_APPLICATION=0)
+
+# Kits / presets / morph checks. Run build/Release/elixir_kittest.exe
+add_executable(elixir_kittest tools/kittest/kittest.cpp)
+target_include_directories(elixir_kittest PRIVATE src)
+target_link_libraries(elixir_kittest PRIVATE Elixir juce::juce_audio_utils juce::juce_dsp
+    juce::juce_recommended_config_flags)
+target_compile_definitions(elixir_kittest PRIVATE JUCE_STANDALONE_APPLICATION=0)

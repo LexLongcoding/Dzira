@@ -16,6 +16,7 @@ namespace
 PanelView::PanelView (ElixirProcessor& p) : processor (p), model (p.panelModel()), st (p.panelState)
 {
     addAndMakeVisible (display);
+    display.onRightClick = [this] { showDisplayMenu(); };
 
     for (int i = 0; i < 4; ++i)
     {
@@ -268,7 +269,9 @@ void PanelView::updateDisplay()
             break;
         case Perf:
             c.titleLeft = "PERFORMANCE";
-            c.titleRight = st.half == 0 ? "1/2" : "2/2";
+            c.titleRight = st.half == 0 ? (processor.hasMorph() ? "XFD > " + processor.getMorphKitName().toUpperCase()
+                                                                : juce::String ("NO MORPH KIT"))
+                                        : juce::String ("2/2");
             fillColumns();
             break;
         case Config:
@@ -304,10 +307,37 @@ void PanelView::updateDisplay()
                         + "\nTurn encoder to choose. Click encoder or\nCOPY/CLEAR to confirm, any mode button to cancel.";
             break;
         case Load:
-        case Save:
-            c.titleLeft = st.mode == Load ? "LOAD" : "SAVE";
-            c.message = "Kits and pattern presets arrive in\nMilestone 7. Your work is saved with\nthe DAW project.";
+        {
+            const char* kinds[] = { "KIT", "MORPH KIT", "PATTERNS", "SETUP" };
+            c.titleLeft = juce::String ("LOAD ") + kinds[model.fileKind];
+            const int n = model.numEntries();
+            c.titleRight = n > 0 ? juce::String (model.fileIndex + 1) + "/" + juce::String (n) : juce::String ("EMPTY");
+            fillColumns();
+            if (n == 0)
+                c.message = "Nothing saved yet in\nDocuments\\Elixir. Right-click here\nto load a file from anywhere.";
+            else
+            {
+                auto line = [&] (int i, bool sel)
+                {
+                    if (i < 0 || i >= n) return juce::String();
+                    return (sel ? "> " : "  ") + juce::String (i + 1).paddedLeft ('0', 2) + " " + model.entryName (i).toUpperCase();
+                };
+                c.message = line (model.fileIndex - 1, false) + "\n" + line (model.fileIndex, true) + "\n" + line (model.fileIndex + 1, false);
+            }
             break;
+        }
+        case Save:
+        {
+            const char* kinds[] = { "KIT", "KIT", "PATTERNS", "SETUP" };
+            c.titleLeft = juce::String ("SAVE ") + kinds[model.fileKind];
+            fillColumns();
+            const auto name = model.saveName.paddedRight ('_', 8).substring (0, 8).replaceCharacter (' ', '_');
+            juce::String marker = juce::String::repeatedString (" ", 6 + model.saveCursor) + "^";
+            c.message = "NAME: " + name + "\n" + marker + "\n"
+                        + (model.overwriteArmed ? juce::String ("EXISTS: press SAVE again to overwrite")
+                                                : juce::String ("Encoder click or SAVE again saves"));
+            break;
+        }
         case NotYet:
             c.titleLeft = "SHIFT";
             c.message = model.notYetText;
@@ -343,7 +373,8 @@ void PanelView::updateDisplay()
         rangeOf (t, lo, hi);
         auto& k = knobs[(size_t) i];
         const bool usable = (hi > lo || t.kind == Target::Tempo) && t.kind != Target::NotAvailable && t.kind != Target::None
-                            && (st.mode == Voice || st.mode == Step || st.mode == Perf || st.mode == Config);
+                            && (st.mode == Voice || st.mode == Step || st.mode == Perf || st.mode == Config
+                                || st.mode == Load || st.mode == Save);
         if (k.enabled != usable) { k.enabled = usable; k.repaint(); }
         if (usable)
         {
@@ -657,6 +688,87 @@ void PanelView::showLearnMenu (const juce::String& target)
         if (r == 3) l.arm ("button:encoderclick");
         if (r == 4) l.clear ("button:encoderclick");
         refresh();
+    });
+}
+
+void PanelView::showDisplayMenu()
+{
+    using K = ElixirProcessor::FileKind;
+    const K kinds[] = { K::Kit, K::MorphKit, K::Patterns, K::Setup };
+    const char* names[] = { "kit (.SND, also from an LXR SD card)", "morph kit (.SND)", "pattern set", "setup" };
+
+    juce::PopupMenu m;
+    juce::PopupMenu load, save;
+    for (int i = 0; i < 4; ++i)
+        load.addItem (10 + i, "Load " + juce::String (names[i]) + "...");
+    for (int i : { 0, 2, 3 })
+        save.addItem (20 + i, "Save " + juce::String (names[i]) + " as...");
+    m.addSubMenu ("Load from a file", load);
+    m.addSubMenu ("Save to a file", save);
+    if (st.mode == PanelModes::Save)
+        m.addItem (2, "Type the name...");
+    m.addItem (3, "Open the Elixir folder");
+
+    m.showMenuAsync (juce::PopupMenu::Options().withMousePosition(), [this, kinds] (int r)
+    {
+        if (r >= 10 && r < 14)
+        {
+            const auto kind = kinds[r - 10];
+            chooser = std::make_unique<juce::FileChooser> ("Load", ElixirProcessor::folderFor (kind),
+                                                           "*" + ElixirProcessor::extensionFor (kind));
+            chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles,
+                                  [this, kind] (const juce::FileChooser& fc)
+                                  {
+                                      const auto f = fc.getResult();
+                                      if (f == juce::File()) return;
+                                      const bool ok = processor.loadFile (kind, f);
+                                      model.flash = ok ? "LOADED " + f.getFileNameWithoutExtension().toUpperCase() : juce::String ("COULD NOT LOAD THAT FILE");
+                                      model.messageTimer = 60;
+                                      refresh();
+                                  });
+        }
+        else if (r >= 20 && r < 24)
+        {
+            const auto kind = kinds[r - 20];
+            chooser = std::make_unique<juce::FileChooser> ("Save", ElixirProcessor::folderFor (kind),
+                                                           "*" + ElixirProcessor::extensionFor (kind));
+            chooser->launchAsync (juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::canSelectFiles
+                                      | juce::FileBrowserComponent::warnAboutOverwriting,
+                                  [this, kind] (const juce::FileChooser& fc)
+                                  {
+                                      auto f = fc.getResult();
+                                      if (f == juce::File()) return;
+                                      f = f.withFileExtension (ElixirProcessor::extensionFor (kind));
+                                      const bool ok = processor.saveFile (kind, f, f.getFileNameWithoutExtension().toUpperCase().substring (0, 8));
+                                      model.flash = ok ? "SAVED " + f.getFileName() : juce::String ("COULD NOT SAVE");
+                                      model.messageTimer = 60;
+                                      model.refreshFiles();
+                                      refresh();
+                                  });
+        }
+        else if (r == 2)
+        {
+            auto* w = new juce::AlertWindow ("Name", "Up to 8 letters, numbers, - or _", juce::MessageBoxIconType::NoIcon);
+            w->addTextEditor ("name", model.saveName, "Name:");
+            w->addButton ("OK", 1, juce::KeyPress (juce::KeyPress::returnKey));
+            w->addButton ("Cancel", 0, juce::KeyPress (juce::KeyPress::escapeKey));
+            w->enterModalState (true, juce::ModalCallbackFunction::create ([this, w] (int result)
+            {
+                if (result == 1)
+                {
+                    auto name = w->getTextEditorContents ("name").toUpperCase().retainCharacters (PanelModel::kNameChars).substring (0, 8);
+                    model.saveName = name;
+                    model.overwriteArmed = false;
+                    refresh();
+                }
+            }), true);
+        }
+        else if (r == 3)
+        {
+            const auto base = ElixirProcessor::folderFor (K::Kit).getParentDirectory();
+            for (auto k : kinds) ElixirProcessor::folderFor (k).createDirectory();
+            base.startAsProcess();
+        }
     });
 }
 

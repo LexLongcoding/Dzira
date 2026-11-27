@@ -38,7 +38,8 @@ struct PanelModes
     struct Target
     {
         enum Kind { None, Param, LfoVoice, LfoDest, TrackLength, TrackNote, Channel, NotAvailable,
-                    StepVelocity, StepProbability, Tempo, Sync, Source, Swing, Info } kind = None;
+                    StepVelocity, StepProbability, Tempo, Sync, Source, Swing, Info,
+                    FileKind, FileIndex, SaveCursor, SaveChar } kind = None;
         juce::RangedAudioParameter* param = nullptr;
         int voice = 0;          // engine voice 0-5 (LfoVoice / LfoDest)
         int track = 0;          // sequencer track 0-6
@@ -87,6 +88,21 @@ public:
     bool lfoUnrouted() const;     // this voice's LFO has DST "Off"
     bool veloUnrouted() const;    // this voice's velocity has DST "Off"
     void hintIfUnrouted (int slot);
+
+    // LOAD / SAVE (kits are LXR .SND files; also the morph kit, pattern sets and whole setups)
+    static constexpr const char* kNameChars = " ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_";
+    void refreshFiles();
+    juce::String entryName (int index) const;     // display name of a LOAD list entry
+    int numEntries() const;
+    bool executeLoad();
+    bool executeSave (bool confirmed = false);
+    juce::File saveTarget() const;
+    int fileKind = 0;             // 0 kit, 1 morph kit, 2 patterns, 3 setup
+    int fileIndex = 0;
+    juce::Array<juce::File> files;
+    juce::String saveName { "NEW KIT" };
+    int saveCursor = 0;
+    bool overwriteArmed = false;
 
     bool shiftOn = false;
     int copyStage = 0;            // 0 off, 1 waiting for source, 2 waiting for target

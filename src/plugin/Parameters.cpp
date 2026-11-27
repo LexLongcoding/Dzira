@@ -211,6 +211,7 @@ namespace elixir
                                       "seq_solo_cy", "seq_solo_ch", "seq_solo_oh" };
     const char* const kTempoId = "seq_tempo";
     const char* const kSyncTempoId = "seq_sync_tempo";
+    const char* const kMorphId = "morph";
 
     juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout()
     {
@@ -256,6 +257,7 @@ namespace elixir
             juce::AudioParameterFloatAttributes().withLabel ("BPM")));
         layout.add (std::make_unique<juce::AudioParameterBool> (juce::ParameterID { kSyncTempoId, version },
                                                                 "Sync To DAW Tempo", true));
+        layout.add (std::make_unique<juce::AudioParameterInt> (juce::ParameterID { kMorphId, version }, "Morph", 0, 255, 0));
         return layout;
     }
 }

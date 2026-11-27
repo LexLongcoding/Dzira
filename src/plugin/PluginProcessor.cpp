@@ -27,6 +27,9 @@ ElixirProcessor::ElixirProcessor()
         faders[i] = parameters.getRawParameterValue (elixir::kFaderIds[i]);
 
     sourceParam = parameters.getRawParameterValue (elixir::kSourceId);
+    morphParam = parameters.getRawParameterValue (elixir::kMorphId);
+    for (int i = 0; i < elixir::fwp::kNumSoundParams; ++i)
+        kitExtras[(size_t) i] = elixir::fwp::kInitKit[i];
     tempoParam = parameters.getRawParameterValue (elixir::kTempoId);
     syncTempoParam = parameters.getRawParameterValue (elixir::kSyncTempoId);
     for (size_t i = 0; i < muteParams.size(); ++i)
@@ -62,9 +65,26 @@ void ElixirProcessor::applyParameters() noexcept
 {
     auto& engine = adapter.engine;
     const auto& specs = elixir::soundParams();
+    const int morph = hasMorphKit.load (std::memory_order_relaxed)
+                          ? juce::jlimit (0, 255, (int) std::lround (morphParam->load (std::memory_order_relaxed))) : 0;
     for (size_t i = 0; i < specs.size(); ++i)
     {
-        const int value = (int) std::lround (rawParams[i]->load (std::memory_order_relaxed));
+        int value = (int) std::lround (rawParams[i]->load (std::memory_order_relaxed));
+        const auto par = specs[i].par;
+        using namespace elixir::fwp;
+        const bool isTarget = (par >= PAR_VEL_DEST_1 && par <= PAR_VEL_DEST_6) || (par >= PAR_TARGET_LFO1 && par <= PAR_TARGET_LFO6);
+        if (morph > 0 && ! isTarget && ! (par >= PAR_AUDIO_OUT1 && par <= PAR_AUDIO_OUT6))
+        {
+            // the firmware's interpolate(): (a*256 + (b-a)*x) / 256, rounded half up
+            const int a = value, b = morphKit[par].load (std::memory_order_relaxed);
+            const int fixed = a * 256 + (b - a) * morph;
+            const int result = fixed >= 0 ? fixed / 256 : -((-fixed + 255) / 256);
+            value = (fixed & 0xff) < 0x7f ? result : result + 1;
+            if (specs[i].kind == elixir::ParamSpec::Choice)
+                value = juce::jlimit (0, specs[i].choices.size() - 1, value);
+            else if (specs[i].kind == elixir::ParamSpec::Toggle)
+                value = juce::jlimit (0, 1, value);
+        }
         if (value != sentValues[i])
         {
             sentValues[i] = value;
@@ -314,17 +334,11 @@ juce::AudioProcessorEditor* ElixirProcessor::createEditor()
     return new ElixirEditor (*this);
 }
 
-void ElixirProcessor::getStateInformation (juce::MemoryBlock& destData)
+// ---- patterns ------------------------------------------------------------------------------------
+
+juce::ValueTree ElixirProcessor::patternsToTree() const
 {
-    auto state = parameters.copyState();
-
-    juce::ValueTree notes (kNoteMapTag);
-    for (int o = 0; o < kNumKeyOwners; ++o)
-        notes.setProperty (ownerKey (o), getTrackNote (o), nullptr);
-    state.removeChild (state.getChildWithName (kNoteMapTag), nullptr);
-    state.appendChild (notes, nullptr);
-
-    // patterns: only slots that differ from empty; steps as hex pairs (velocity, probability)
+    // only slots that differ from empty; steps as hex pairs (velocity, probability)
     juce::ValueTree seq (kSequencerTag);
     seq.setProperty ("selected", sequencer.selectedSlot.load(), nullptr);
     for (int slot = 0; slot < elixir::kPatternSlots; ++slot)
@@ -350,24 +364,248 @@ void ElixirProcessor::getStateInformation (juce::MemoryBlock& destData)
         pat.setProperty ("lengths", lengths.joinIntoString (","), nullptr);
         seq.appendChild (pat, nullptr);
     }
+    return seq;
+}
+
+void ElixirProcessor::patternsFromTree (const juce::ValueTree& seq)
+{
+    for (auto& p : sequencer.patterns)
+        p.clear();
+    if (! seq.isValid())
+        return;
+
+    sequencer.selectedSlot = juce::jlimit (0, elixir::kPatternSlots - 1, (int) seq.getProperty ("selected", 0));
+    for (const auto& pat : seq)
+    {
+        if (! pat.hasType (kPatternTag))
+            continue;
+        const int slot = (int) pat.getProperty ("slot", -1);
+        if (slot < 0 || slot >= elixir::kPatternSlots)
+            continue;
+
+        auto& p = sequencer.patterns[(size_t) slot];
+        p.shuffle = (uint8_t) juce::jlimit (0, 127, (int) pat.getProperty ("swing", 0));
+        const auto lengths = juce::StringArray::fromTokens (pat.getProperty ("lengths").toString(), ",", "");
+        for (int t = 0; t < elixir::kSeqTracks; ++t)
+        {
+            if (t < lengths.size())
+                p.length[t] = (uint8_t) juce::jlimit (1, elixir::kSeqSteps, lengths[t].getIntValue());
+            const auto steps = pat.getProperty (kTrackKeys[t]).toString();
+            for (int s = 0; s < elixir::kSeqSteps && (s + 1) * 4 <= steps.length(); ++s)
+            {
+                p.velocity[t][s] = (uint8_t) juce::jlimit (0, 127, steps.substring (s * 4, s * 4 + 2).getHexValue32());
+                p.probability[t][s] = (uint8_t) juce::jlimit (0, 100, steps.substring (s * 4 + 2, s * 4 + 4).getHexValue32());
+            }
+        }
+    }
+}
+
+// ---- kits ----------------------------------------------------------------------------------------
+
+juce::File ElixirProcessor::folderFor (FileKind kind)
+{
+    const auto base = juce::File::getSpecialLocation (juce::File::userDocumentsDirectory).getChildFile ("Elixir");
+    switch (kind)
+    {
+        case FileKind::Kit:
+        case FileKind::MorphKit: return base.getChildFile ("Kits");
+        case FileKind::Patterns: return base.getChildFile ("Patterns");
+        case FileKind::Setup:    return base.getChildFile ("Setups");
+    }
+    return base;
+}
+
+juce::String ElixirProcessor::extensionFor (FileKind kind)
+{
+    switch (kind)
+    {
+        case FileKind::Kit:
+        case FileKind::MorphKit: return ".SND";
+        case FileKind::Patterns: return ".elxpat";
+        case FileKind::Setup:    return ".elixir";
+    }
+    return {};
+}
+
+bool ElixirProcessor::readSnd (const juce::File& file, Kit& kit)
+{
+    juce::MemoryBlock data;
+    if (! file.loadFileAsData (data) || data.getSize() < 8)
+        return false;
+    const auto* bytes = static_cast<const uint8_t*> (data.getData());
+
+    // 8-character name (space or zero padded), then one byte per sound parameter; the firmware
+    // fills parameters missing from short (older) files with 0
+    juce::String name;
+    for (int i = 0; i < 8; ++i)
+        if (bytes[i] >= 32 && bytes[i] < 127)
+            name << (juce::juce_wchar) bytes[i];
+    kit.name = name.trim().isEmpty() ? file.getFileNameWithoutExtension() : name.trim();
+    for (int i = 0; i < elixir::fwp::kNumSoundParams; ++i)
+        kit.values[(size_t) i] = (size_t) (8 + i) < data.getSize() ? bytes[8 + i] : 0;
+
+    // like preset_readDrumsetData(): modulation targets past the table are reset to Off
+    for (int v = 0; v < 6; ++v)
+    {
+        using namespace elixir::fwp;
+        if (kit.values[(size_t) (PAR_VEL_DEST_1 + v)] >= kNumModTargets) kit.values[(size_t) (PAR_VEL_DEST_1 + v)] = 0;
+        if (kit.values[(size_t) (PAR_TARGET_LFO1 + v)] >= kNumModTargets) kit.values[(size_t) (PAR_TARGET_LFO1 + v)] = 0;
+    }
+    return true;
+}
+
+bool ElixirProcessor::writeSnd (const juce::File& file, const Kit& kit)
+{
+    juce::MemoryBlock data;
+    char name[8];
+    const auto n = kit.name.toUpperCase().substring (0, 8).paddedRight (' ', 8);
+    for (int i = 0; i < 8; ++i)
+        name[i] = (char) n[i];
+    data.append (name, 8);
+    data.append (kit.values.data(), kit.values.size());
+    file.getParentDirectory().createDirectory();
+    return file.replaceWithData (data.getData(), data.getSize());
+}
+
+ElixirProcessor::Kit ElixirProcessor::currentKit() const
+{
+    Kit kit;
+    kit.name = kitName;
+    kit.values = kitExtras;
+    const auto& specs = elixir::soundParams();
+    for (size_t i = 0; i < specs.size(); ++i)
+        kit.values[specs[i].par] = (uint8_t) juce::jlimit (0, 255, (int) std::lround (rawParams[i]->load()));
+
+    // the LXR stores the LFO's target voice separately (1-6): derive it from the target
+    using namespace elixir::fwp;
+    for (int v = 0; v < 6; ++v)
+    {
+        const int target = kit.values[(size_t) (PAR_TARGET_LFO1 + v)];
+        const int voice = kModTargets[juce::jlimit (0, kNumModTargets - 1, target)].voice;
+        kit.values[(size_t) (PAR_VOICE_LFO1 + v)] = (uint8_t) (voice >= 0 ? voice + 1 : 1);
+    }
+    return kit;
+}
+
+void ElixirProcessor::applyKit (const Kit& kit)
+{
+    kitExtras = kit.values;
+    kitName = kit.name;
+    for (const auto& spec : elixir::soundParams())
+        if (auto* prm = parameters.getParameter (spec.id))
+        {
+            const auto& range = prm->getNormalisableRange();
+            const float v = juce::jlimit (range.start, range.end, (float) kit.values[spec.par]);
+            prm->beginChangeGesture();
+            prm->setValueNotifyingHost (prm->convertTo0to1 (v));
+            prm->endChangeGesture();
+        }
+}
+
+void ElixirProcessor::setMorphKit (const Kit& kit)
+{
+    for (int i = 0; i < elixir::fwp::kNumSoundParams; ++i)
+        morphKit[(size_t) i] = kit.values[(size_t) i];
+    morphKitName = kit.name;
+    hasMorphKit = true;
+}
+
+bool ElixirProcessor::loadFile (FileKind kind, const juce::File& file)
+{
+    if (kind == FileKind::Kit || kind == FileKind::MorphKit)
+    {
+        Kit kit;
+        if (! readSnd (file, kit))
+            return false;
+        if (kind == FileKind::Kit) applyKit (kit); else setMorphKit (kit);
+        markStateChanged();
+        return true;
+    }
+
+    auto xml = juce::XmlDocument::parse (file);
+    if (xml == nullptr)
+        return false;
+    auto tree = juce::ValueTree::fromXml (*xml);
+    if (kind == FileKind::Patterns && tree.hasType ("ElixirPatterns"))
+    {
+        patternsFromTree (tree.getChildWithName (kSequencerTag));
+        markStateChanged();
+        return true;
+    }
+    if (kind == FileKind::Setup && tree.hasType (parameters.state.getType()))
+    {
+        restoreState (tree);
+        markStateChanged();
+        return true;
+    }
+    return false;
+}
+
+bool ElixirProcessor::saveFile (FileKind kind, const juce::File& file, const juce::String& name)
+{
+    file.getParentDirectory().createDirectory();
+    if (kind == FileKind::Kit || kind == FileKind::MorphKit)
+    {
+        auto kit = currentKit();
+        kit.name = name;
+        if (! writeSnd (file, kit))
+            return false;
+        kitName = name;
+        return true;
+    }
+    juce::ValueTree tree;
+    if (kind == FileKind::Patterns)
+    {
+        tree = juce::ValueTree ("ElixirPatterns");
+        tree.setProperty ("name", name, nullptr);
+        tree.appendChild (patternsToTree(), nullptr);
+    }
+    else
+    {
+        tree = fullState();
+        tree.setProperty ("setupName", name, nullptr);
+    }
+    if (auto xml = tree.createXml())
+        return xml->writeTo (file);
+    return false;
+}
+
+// ---- project state -------------------------------------------------------------------------------
+
+juce::ValueTree ElixirProcessor::fullState()
+{
+    auto state = parameters.copyState();
+
+    juce::ValueTree notes (kNoteMapTag);
+    for (int o = 0; o < kNumKeyOwners; ++o)
+        notes.setProperty (ownerKey (o), getTrackNote (o), nullptr);
+    state.removeChild (state.getChildWithName (kNoteMapTag), nullptr);
+    state.appendChild (notes, nullptr);
+
     state.removeChild (state.getChildWithName (kSequencerTag), nullptr);
-    state.appendChild (seq, nullptr);
+    state.appendChild (patternsToTree(), nullptr);
 
     state.removeChild (state.getChildWithName ("MidiLearn"), nullptr);
     state.appendChild (learn->toState(), nullptr);
 
-    if (auto xml = state.createXml())
-        copyXmlToBinary (*xml, destData);
+    // kit name, kit bytes Elixir doesn't use, and the morph kit
+    juce::ValueTree kit ("Kit");
+    kit.setProperty ("name", kitName, nullptr);
+    kit.setProperty ("extras", juce::String::toHexString (kitExtras.data(), (int) kitExtras.size(), 0), nullptr);
+    if (hasMorphKit.load())
+    {
+        std::array<uint8_t, elixir::fwp::kNumSoundParams> m {};
+        for (size_t i = 0; i < m.size(); ++i) m[i] = morphKit[i].load();
+        kit.setProperty ("morphName", morphKitName, nullptr);
+        kit.setProperty ("morph", juce::String::toHexString (m.data(), (int) m.size(), 0), nullptr);
+    }
+    state.removeChild (state.getChildWithName ("Kit"), nullptr);
+    state.appendChild (kit, nullptr);
+    return state;
 }
 
-void ElixirProcessor::setStateInformation (const void* data, int sizeInBytes)
+void ElixirProcessor::restoreState (juce::ValueTree state)
 {
-    auto xml = getXmlFromBinary (data, sizeInBytes);
-    if (xml == nullptr || ! xml->hasTagName (parameters.state.getType()))
-        return;
-
-    auto state = juce::ValueTree::fromXml (*xml);
-
     // note map: start from the defaults, then apply what was saved one by one (keeps notes unique)
     for (int o = 0; o < kNumKeyOwners; ++o)
         keyNotes[(size_t) o] = defaultNote (o);
@@ -377,44 +615,54 @@ void ElixirProcessor::setStateInformation (const void* data, int sizeInBytes)
             if (notes.hasProperty (ownerKey (o)))
                 assignNote (o, (int) notes.getProperty (ownerKey (o)));
 
-    for (auto& p : sequencer.patterns)
-        p.clear();
-    const auto seq = state.getChildWithName (kSequencerTag);
-    if (seq.isValid())
-    {
-        sequencer.selectedSlot = juce::jlimit (0, elixir::kPatternSlots - 1, (int) seq.getProperty ("selected", 0));
-        for (const auto& pat : seq)
-        {
-            if (! pat.hasType (kPatternTag))
-                continue;
-            const int slot = (int) pat.getProperty ("slot", -1);
-            if (slot < 0 || slot >= elixir::kPatternSlots)
-                continue;
-
-            auto& p = sequencer.patterns[(size_t) slot];
-            p.shuffle = (uint8_t) juce::jlimit (0, 127, (int) pat.getProperty ("swing", 0));
-            const auto lengths = juce::StringArray::fromTokens (pat.getProperty ("lengths").toString(), ",", "");
-            for (int t = 0; t < elixir::kSeqTracks; ++t)
-            {
-                if (t < lengths.size())
-                    p.length[t] = (uint8_t) juce::jlimit (1, elixir::kSeqSteps, lengths[t].getIntValue());
-                const auto steps = pat.getProperty (kTrackKeys[t]).toString();
-                for (int s = 0; s < elixir::kSeqSteps && (s + 1) * 4 <= steps.length(); ++s)
-                {
-                    p.velocity[t][s] = (uint8_t) juce::jlimit (0, 127, steps.substring (s * 4, s * 4 + 2).getHexValue32());
-                    p.probability[t][s] = (uint8_t) juce::jlimit (0, 100, steps.substring (s * 4 + 2, s * 4 + 4).getHexValue32());
-                }
-            }
-        }
-    }
+    patternsFromTree (state.getChildWithName (kSequencerTag));
 
     // MIDI Learn links: a project saved with them replaces the defaults
     if (const auto links = state.getChildWithName ("MidiLearn"); links.isValid())
         learn->fromState (links);
 
-    state.removeChild (state.getChildWithName (kSequencerTag), nullptr);
-    state.removeChild (state.getChildWithName ("MidiLearn"), nullptr);
+    hasMorphKit = false;
+    morphKitName.clear();
+    kitName = "INIT";
+    if (const auto kit = state.getChildWithName ("Kit"); kit.isValid())
+    {
+        kitName = kit.getProperty ("name", "INIT").toString();
+        auto readHex = [] (const juce::String& hex, uint8_t* out, size_t n)
+        {
+            juce::MemoryBlock mb;
+            mb.loadFromHexString (hex);
+            if (mb.getSize() != n) return false;
+            std::memcpy (out, mb.getData(), n);
+            return true;
+        };
+        readHex (kit.getProperty ("extras").toString(), kitExtras.data(), kitExtras.size());
+        std::array<uint8_t, elixir::fwp::kNumSoundParams> m {};
+        if (kit.hasProperty ("morph") && readHex (kit.getProperty ("morph").toString(), m.data(), m.size()))
+        {
+            for (size_t i = 0; i < m.size(); ++i) morphKit[i] = m[i];
+            morphKitName = kit.getProperty ("morphName").toString();
+            hasMorphKit = true;
+        }
+    }
+
+    for (const char* tag : { kSequencerTag, "MidiLearn", "Kit" })
+        state.removeChild (state.getChildWithName (tag), nullptr);
+    state.removeProperty ("setupName", nullptr);
     parameters.replaceState (state);
+}
+
+void ElixirProcessor::getStateInformation (juce::MemoryBlock& destData)
+{
+    if (auto xml = fullState().createXml())
+        copyXmlToBinary (*xml, destData);
+}
+
+void ElixirProcessor::setStateInformation (const void* data, int sizeInBytes)
+{
+    auto xml = getXmlFromBinary (data, sizeInBytes);
+    if (xml == nullptr || ! xml->hasTagName (parameters.state.getType()))
+        return;
+    restoreState (juce::ValueTree::fromXml (*xml));
 }
 
 // JUCE calls this to create the plugin.

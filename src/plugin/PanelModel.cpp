@@ -111,10 +111,20 @@ std::array<PanelModel::Target, 8> PanelModel::currentTargets() const
         case Perf:
             out[0] = make (Target::Tempo, "BPM", "Sequencr Tempo");
             out[1] = make (Target::NotAvailable, "RLL", "Sequencr Roll");
-            out[2] = make (Target::NotAvailable, "XFD", "Sound Morph");
+            out[2] = make (Target::Param, "XFD", "Sound Morph");
+            out[2].param = processor.parameters.getParameter (elixir::kMorphId);
             out[3] = make (Target::Param, "SRT", "Global Sample Rate");
             out[3].param = srrParam;
             out[4] = make (Target::Swing, "SHF", "Sequencr Shuffle");
+            break;
+        case Load:
+            out[0] = make (Target::FileKind, "TYP", "Load Type");
+            out[1] = make (Target::FileIndex, "NUM", "Load Entry");
+            break;
+        case Save:
+            out[0] = make (Target::FileKind, "TYP", "Save Type");
+            out[1] = make (Target::SaveCursor, "POS", "Name Position");
+            out[2] = make (Target::SaveChar, "CHR", "Name Letter");
             break;
         case Config:
             out[0] = make (Target::Tempo, "BPM", "Sequencr Tempo");
@@ -162,6 +172,10 @@ void PanelModel::rangeOf (const Target& t, int& lo, int& hi) const
         case Target::Sync: hi = 1; break;
         case Target::Source: hi = 2; break;
         case Target::Swing: hi = 127; break;
+        case Target::FileKind: hi = 3; break;
+        case Target::FileIndex: hi = juce::jmax (0, numEntries() - 1); break;
+        case Target::SaveCursor: hi = 7; break;
+        case Target::SaveChar: hi = (int) std::strlen (kNameChars) - 1; break;
         default: break;
     }
 }
@@ -193,6 +207,15 @@ int PanelModel::valueOf (const Target& t) const
         case Target::Sync: return syncParam != nullptr && syncParam->getValue() > 0.5f ? 1 : 0;
         case Target::Source: return sourceParam != nullptr ? juce::roundToInt (sourceParam->convertFrom0to1 (sourceParam->getValue())) : 2;
         case Target::Swing: return pattern().shuffle.load();
+        case Target::FileKind: return fileKind;
+        case Target::FileIndex: return fileIndex;
+        case Target::SaveCursor: return saveCursor;
+        case Target::SaveChar:
+        {
+            const auto c = saveName.paddedRight (' ', 8)[saveCursor];
+            const int i = juce::String (kNameChars).indexOfChar (c);
+            return juce::jmax (0, i);
+        }
         default: return 0;
     }
 }
@@ -243,6 +266,10 @@ juce::String PanelModel::textOf (const Target& t) const
         case Target::Tempo: return juce::String (processor.uiTempo.load(), 1);
         case Target::Sync: return v != 0 ? "on" : "off";
         case Target::Source: return juce::StringArray { "int", "midi", "both" }[v];
+        case Target::FileKind: return juce::StringArray { "kit", "morph", "pat", "setup" }[v];
+        case Target::FileIndex: return juce::String (v + 1);
+        case Target::SaveCursor: return juce::String (v + 1);
+        case Target::SaveChar: { const char c = kNameChars[v]; return c == ' ' ? juce::String ("spc") : juce::String::charToString (c); }
         default: return juce::String (v);
     }
 }
@@ -344,6 +371,30 @@ void PanelModel::setValue (const Target& t, int v)
             pattern().shuffle = (uint8_t) v;
             markChanged();
             break;
+        case Target::FileKind:
+            fileKind = v;
+            if (st.mode == Save && fileKind == 1)   // the morph kit is loaded, not saved
+                fileKind = 0;
+            fileIndex = 0;
+            overwriteArmed = false;
+            refreshFiles();
+            if (st.mode == Save)
+                saveName = fileKind == 0 ? processor.getKitName() : (fileKind == 2 ? juce::String ("PATTERNS") : juce::String ("SETUP"));
+            break;
+        case Target::FileIndex:
+            fileIndex = v;
+            break;
+        case Target::SaveCursor:
+            saveCursor = v;
+            break;
+        case Target::SaveChar:
+        {
+            auto name = saveName.paddedRight (' ', 8).substring (0, 8);
+            name = name.replaceSection (saveCursor, 1, juce::String::charToString (kNameChars[v]));
+            saveName = name.trimEnd();
+            overwriteArmed = false;
+            break;
+        }
         default:
             break;
     }
@@ -377,6 +428,14 @@ void PanelModel::encoderTurn (int dir)
     }
     else if (st.mode == Clear)
         clearTarget = juce::jlimit (0, 1, clearTarget + dir);
+    else if (st.mode == Load)
+        fileIndex = juce::jlimit (0, juce::jmax (0, numEntries() - 1), fileIndex + dir);
+    else if (st.mode == Save)
+    {
+        Target t;
+        t.kind = Target::SaveChar;
+        nudge (t, dir);
+    }
     else if (st.mode == Pattern)
         seq().selectedSlot = juce::jlimit (0, elixir::kPatternSlots - 1, seq().selectedSlot.load() + dir);
     else if (st.edit)
@@ -395,6 +454,10 @@ void PanelModel::encoderClick()
 {
     if (st.mode == Clear)
         executeClear();
+    else if (st.mode == Load)
+        executeLoad();
+    else if (st.mode == Save)
+        executeSave();
     else if (st.mode == Voice || st.mode == Step || st.mode == Perf || st.mode == Config)
         st.edit = ! st.edit;
 }
@@ -460,6 +523,8 @@ void PanelModel::selectPressed (int page)
 void PanelModel::modePressed (int mode)
 {
     st.edit = false;
+    const int previousMode = st.mode;
+    juce::ignoreUnused (previousMode);
     copyStage = 0;
     switch (mode)
     {
@@ -473,11 +538,19 @@ void PanelModel::modePressed (int mode)
             st.half = 0;
             st.cursor = 0;
             break;
-        case 2:
+        case 2:   // LOAD; pressed again: load the entry shown
+            if (st.mode == Load) { executeLoad(); break; }
             st.mode = Load;
+            if (fileKind > 3) fileKind = 0;
+            refreshFiles();
             break;
-        case 3:
+        case 3:   // SAVE; pressed again: save
+            if (st.mode == Save) { executeSave(); break; }
             st.mode = Save;
+            if (fileKind == 1) fileKind = 0;
+            saveName = fileKind == 0 ? processor.getKitName() : (fileKind == 2 ? juce::String ("PATTERNS") : juce::String ("SETUP"));
+            saveCursor = 0;
+            overwriteArmed = false;
             break;
         default: break;
     }
@@ -548,7 +621,7 @@ bool PanelModel::stepPressed (int index, bool popup)
         shiftOn = false;
         switch (index + 1)
         {
-            case 8:  showNotYet ("KIT: kits arrive with presets (Milestone 7)."); break;
+            case 8:  st.mode = Load; fileKind = 0; refreshFiles(); break;   // KIT: the kit list
             case 10: showNotYet ("SONG: pattern chains aren't in Elixir yet."); break;
             case 12: st.mode = Config; st.cursor = 0; st.half = 0; st.edit = false; break;
             case 14: st.mode = st.mode == LastStep ? LastStepAll : LastStep; break;
@@ -719,3 +792,112 @@ void PanelModel::showNotYet (const juce::String& what)
     st.mode = NotYet;
 }
 
+
+// ---- LOAD / SAVE ----------------------------------------------------------------------------------
+
+namespace
+{
+    ElixirProcessor::FileKind kindOf (int k)
+    {
+        using K = ElixirProcessor::FileKind;
+        return k == 1 ? K::MorphKit : (k == 2 ? K::Patterns : (k == 3 ? K::Setup : K::Kit));
+    }
+}
+
+void PanelModel::refreshFiles()
+{
+    files.clear();
+    const auto kind = kindOf (fileKind);
+    const auto folder = ElixirProcessor::folderFor (kind);
+    if (folder.isDirectory())
+    {
+        files = folder.findChildFiles (juce::File::findFiles, false, "*" + ElixirProcessor::extensionFor (kind));
+        std::sort (files.begin(), files.end(), [] (const juce::File& a, const juce::File& b)
+                   { return a.getFileName().compareNatural (b.getFileName()) < 0; });
+    }
+    fileIndex = juce::jlimit (0, juce::jmax (0, numEntries() - 1), fileIndex);
+}
+
+int PanelModel::numEntries() const
+{
+    // kits start with the init kit; the morph list also offers "this kit" (morph from the current sound)
+    return files.size() + (fileKind == 0 ? 1 : (fileKind == 1 ? 2 : 0));
+}
+
+juce::String PanelModel::entryName (int index) const
+{
+    const int fixed = fileKind == 0 ? 1 : (fileKind == 1 ? 2 : 0);
+    if (fileKind == 0 && index == 0) return "INIT KIT";
+    if (fileKind == 1 && index == 0) return "INIT KIT";
+    if (fileKind == 1 && index == 1) return "THIS KIT (copy)";
+    const int f = index - fixed;
+    if (f < 0 || f >= files.size())
+        return {};
+    if (fileKind <= 1)
+    {
+        ElixirProcessor::Kit kit;
+        if (ElixirProcessor::readSnd (files[f], kit))
+            return kit.name;
+    }
+    return files[f].getFileNameWithoutExtension();
+}
+
+bool PanelModel::executeLoad()
+{
+    const int fixed = fileKind == 0 ? 1 : (fileKind == 1 ? 2 : 0);
+    bool ok = false;
+    if (fileKind <= 1 && fileIndex == 0)
+    {
+        ElixirProcessor::Kit init;
+        init.name = "INIT";
+        for (int i = 0; i < elixir::fwp::kNumSoundParams; ++i)
+            init.values[(size_t) i] = elixir::fwp::kInitKit[i];
+        init.values[elixir::fwp::PAR_VOLUME_MOD_ON_OFF1] = 1;   // Elixir's default: velocity > volume on
+        for (int v = 1; v < 6; ++v)
+            init.values[(size_t) (elixir::fwp::PAR_VOLUME_MOD_ON_OFF1 + v)] = 1;
+        if (fileKind == 0) processor.applyKit (init); else processor.setMorphKit (init);
+        ok = true;
+    }
+    else if (fileKind == 1 && fileIndex == 1)
+    {
+        processor.setMorphKit (processor.currentKit());
+        ok = true;
+    }
+    else
+    {
+        const int f = fileIndex - fixed;
+        if (f >= 0 && f < files.size())
+            ok = processor.loadFile (kindOf (fileKind), files[f]);
+    }
+    flash = ok ? "LOADED " + entryName (fileIndex).toUpperCase() : juce::String ("COULD NOT LOAD THAT FILE");
+    messageTimer = 60;
+    if (ok) markChanged();
+    return ok;
+}
+
+juce::File PanelModel::saveTarget() const
+{
+    auto name = saveName.trim().isEmpty() ? juce::String ("UNNAMED") : saveName.trim();
+    name = juce::File::createLegalFileName (name);
+    return ElixirProcessor::folderFor (kindOf (fileKind)).getChildFile (name + ElixirProcessor::extensionFor (kindOf (fileKind)));
+}
+
+bool PanelModel::executeSave (bool confirmed)
+{
+    const auto file = saveTarget();
+    if (file.existsAsFile() && ! overwriteArmed && ! confirmed)
+    {
+        overwriteArmed = true;   // the display asks; press again to overwrite
+        return false;
+    }
+    overwriteArmed = false;
+    const bool ok = processor.saveFile (kindOf (fileKind), file, saveName.trim().isEmpty() ? juce::String ("UNNAMED") : saveName.trim());
+    flash = ok ? "SAVED " + file.getFileName() : juce::String ("COULD NOT SAVE");
+    messageTimer = 60;
+    if (ok)
+    {
+        refreshFiles();
+        markChanged();
+    }
+    return ok;
+}

@@ -31,6 +31,8 @@ namespace elixir
     /** Tempo for the PLAY button's own clock, and whether it follows the DAW's tempo instead. */
     extern const char* const kTempoId;
     extern const char* const kSyncTempoId;
+    /** Morph (the LXR's X-fade): 0 = this kit, 255 = the morph kit. */
+    extern const char* const kMorphId;
 
     juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout();
 }
