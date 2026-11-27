@@ -244,8 +244,15 @@ Elixir/
     hits changed D1. Now like the firmware's menu (modTargetVoiceOffsets): `Target::VeloDest` offers Off +
     the voice's own targets only, and `SoundEngine::veloTarget` treats a cross-voice target as Off.
   - Owner confirmed in Cubase (Nov 27 2026): build with the function row, SAVE-knob fix and velocity DST fix.
-  - Not done in M7: per-voice multi-out (beyond the LXR's St1/St2), song mode, step flam/shift/locks,
-    roll, RELOAD; an Inno Setup installer (Inno isn't installed; the .cmd covers it).
+  - Step roll + shift (owner asked for roll in the GRID, Nov 27 2026): the firmware's StepTiming = flam
+    (0 off, x2 x3 x4 x6 x8 hits in the step, same velocity; flamIdxToPattern on 24 pulses/step) and shift
+    (-7..+7, x3 pulses). `Pattern::roll/shift`; the sequencer schedules hits per track (pending list, fired
+    in time order across tracks), looks one step ahead for early shifts, same pulse = later step wins,
+    host loop end cuts what runs past it. GRID: right-click step > Roll / Shift; cell shows "x3" + one
+    bar per hit, shift = arrow + amount. PANEL STEP mode: FLM / SHF knobs. State: `<track>_timing` hex.
+    `elixir_seqtest` 19 tests. `elixir_uishot <dir>` renders PANEL + GRID PNGs off-screen.
+  - Not done in M7: per-voice multi-out (beyond the LXR's St1/St2), song mode, parameter locks,
+    PERF roll, RELOAD; an Inno Setup installer (Inno isn't installed; the .cmd covers it).
 - Firmware: `third_party/lxr02-firmware` = github.com/erica-synths/lxr-desktop-app (submodule).
   License **GPL-3.0-only** plus section 7 terms: no use of "Erica Synths"/"LXR"/"LXR-02" names
   or logos implying affiliation (truthful compatibility statements OK); modified versions must be

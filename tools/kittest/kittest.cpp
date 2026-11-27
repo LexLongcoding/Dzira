@@ -270,6 +270,24 @@ int main()
         check (render (0.0f) == render (2.0f), "a CY velocity target on D1 (\"D1 Coarse\") doesn't change D1");
     }
 
+    {
+        // roll + shift are saved with the project and copied with a pattern
+        auto a = std::make_unique<ElixirProcessor>();
+        a->sequencer.patterns[2].velocity[4][9] = 100;
+        a->sequencer.patterns[2].roll[4][9] = 4;      // x6
+        a->sequencer.patterns[2].shift[4][9] = -5;
+        a->sequencer.patterns[2].shift[0][63] = 7;
+        juce::MemoryBlock mb;
+        a->getStateInformation (mb);
+        auto b = std::make_unique<ElixirProcessor>();
+        b->setStateInformation (mb.getData(), (int) mb.getSize());
+        auto& q = b->sequencer.patterns[2];
+        b->sequencer.patterns[5].copyFrom (q);
+        check (q.roll[4][9].load() == 4 && q.shift[4][9].load() == -5 && q.shift[0][63].load() == 7
+                   && q.roll[0][0].load() == 0 && b->sequencer.patterns[5].roll[4][9].load() == 4,
+               "step roll and shift are saved with the project and copied with the pattern");
+    }
+
     dir.deleteRecursively();
     std::printf ("\n%s (%d failed)\n", failures == 0 ? "ALL PASS" : "SOME FAILED", failures);
     return failures == 0 ? 0 : 1;

@@ -241,6 +241,73 @@ int main()
                "REC writes the nearest step and skips it once (heard live, then next bar)");
     }
 
+    {   // 15: roll x3 on step 1: 3 hits a third of a step apart, same velocity, every bar
+        Sequencer seq;
+        seq.patterns[0].velocity[2][0] = 111;
+        seq.patterns[0].roll[2][0] = 2;   // x3
+        Host h; h.block = 441;
+        auto hits = h.run (seq, (int64_t) (sps * 32), Sequencer::SourceInternal);
+        auto s = samplesOf (hits, 2);
+        bool ok = s.size() == 6;
+        for (size_t i = 0; ok && i < s.size(); ++i)
+            ok = std::llabs (s[i] - (int64_t) ((i / 3) * 16 * sps + (i % 3) * sps / 3.0)) <= 1;
+        for (auto& x : hits) ok = ok && x.vel == 111;
+        check (ok, "roll x3: three hits per step, a third of a step apart, same velocity");
+    }
+    {   // 16: every roll setting gives its number of hits; x8 with tiny blocks keeps time order
+        bool ok = true;
+        for (int r = 0; r < kRollOptions; ++r)
+        {
+            Sequencer seq;
+            seq.patterns[0].velocity[0][3] = 100;
+            seq.patterns[0].velocity[1][3] = 100;
+            seq.patterns[0].roll[0][3] = (uint8_t) r;
+            Host h; h.block = 37;
+            auto hits = h.run (seq, (int64_t) (sps * 16), Sequencer::SourceInternal);
+            ok = ok && (int) samplesOf (hits, 0).size() == kRollHits[r] && samplesOf (hits, 1).size() == 1;
+            for (size_t i = 1; i < hits.size(); ++i) ok = ok && hits[i].sample >= hits[i - 1].sample;
+        }
+        check (ok, "roll off/x2/x3/x4/x6/x8 = 1/2/3/4/6/8 hits, in time order (block 37)");
+    }
+    {   // 17: shift +4 (half a step late) and -4 (half a step early, looked at one step ahead)
+        Sequencer seq;
+        seq.patterns[0].velocity[0][2] = 100;
+        seq.patterns[0].shift[0][2] = 4;
+        seq.patterns[0].velocity[1][8] = 100;
+        seq.patterns[0].shift[1][8] = -4;
+        Host h;
+        auto hits = h.run (seq, (int64_t) (sps * 32), Sequencer::SourceInternal);
+        auto late = samplesOf (hits, 0), early = samplesOf (hits, 1);
+        const double half = sps * 12.0 / 24.0;
+        check (late.size() == 2 && early.size() == 2
+                   && std::llabs (late[0] - (int64_t) (2 * sps + half)) <= 1
+                   && std::llabs (late[1] - (int64_t) (18 * sps + half)) <= 1
+                   && std::llabs (early[0] - (int64_t) (8 * sps - half)) <= 1
+                   && std::llabs (early[1] - (int64_t) (24 * sps - half)) <= 1,
+               "step shift: +4 plays half a step late, -4 half a step early, every bar");
+    }
+    {   // 18: a roll shifted late runs into the next step: all hits play; a mute silences them all
+        Sequencer seq;
+        seq.patterns[0].velocity[0][0] = 100;
+        seq.patterns[0].roll[0][0] = 3;    // x4
+        seq.patterns[0].shift[0][0] = 7;   // 7/8 late
+        Host h;
+        auto hits = h.run (seq, (int64_t) (sps * 16), Sequencer::SourceInternal);
+        auto muted = Host().run (seq, (int64_t) (sps * 16), Sequencer::SourceInternal, 1u);
+        check (samplesOf (hits, 0).size() == 4 && std::llabs (samplesOf (hits, 0)[0] - (int64_t) (sps * 21 / 24.0)) <= 1
+                   && muted.empty(),
+               "a late-shifted roll keeps all its hits; muting the track silences them");
+    }
+    {   // 19: host loop end cuts a roll that runs past it, then the loop plays it again
+        Sequencer seq;
+        seq.patterns[0].velocity[0][15] = 100;
+        seq.patterns[0].roll[0][15] = 5;   // x8
+        seq.patterns[0].shift[0][15] = 4;  // half of it after the loop end
+        Host h; h.looping = true; h.loopStart = 0.0; h.loopEnd = 4.0;
+        auto s = samplesOf (h.run (seq, (int64_t) (sps * 32), Sequencer::SourceInternal), 0);
+        check (s.size() == 8, "loop end cuts the part of a roll past it (4 + 4 hits over two loops)");
+    }
+
     std::printf ("\n%s (%d failed)\n", failures == 0 ? "ALL PASS" : "SOME FAILED", failures);
     return failures == 0 ? 0 : 1;
 }

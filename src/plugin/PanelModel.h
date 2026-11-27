@@ -38,7 +38,7 @@ struct PanelModes
     struct Target
     {
         enum Kind { None, Param, LfoVoice, LfoDest, TrackLength, TrackNote, Channel, NotAvailable,
-                    StepVelocity, StepProbability, Tempo, Sync, Source, Swing, Info, VeloDest,
+                    StepVelocity, StepProbability, StepRoll, StepShift, Tempo, Sync, Source, Swing, Info, VeloDest,
                     FileKind, FileIndex, SaveCursor, SaveChar } kind = None;
         juce::RangedAudioParameter* param = nullptr;
         int voice = 0;          // engine voice 0-5 (LfoVoice / LfoDest)

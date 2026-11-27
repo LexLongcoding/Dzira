@@ -123,8 +123,8 @@ std::array<PanelModel::Target, 8> PanelModel::currentTargets() const
             out[0] = make (Target::StepVelocity, "VEL", "Step Velocity");
             out[1] = make (Target::NotAvailable, "NTE", "Step Note");
             out[2] = make (Target::StepProbability, "PRB", "Step Probability");
-            out[4] = make (Target::NotAvailable, "FLM", "Step Flam");
-            out[5] = make (Target::NotAvailable, "SHF", "Step Shift");
+            out[4] = make (Target::StepRoll, "FLM", "Step Roll (flam)");
+            out[5] = make (Target::StepShift, "SHF", "Step Shift");
             break;
         case Perf:
             out[0] = make (Target::Tempo, "BPM", "Sequencr Tempo");
@@ -194,6 +194,8 @@ void PanelModel::rangeOf (const Target& t, int& lo, int& hi) const
         case Target::TrackNote: hi = 127; break;
         case Target::StepVelocity: hi = 127; break;
         case Target::StepProbability: hi = 100; break;
+        case Target::StepRoll: hi = elixir::kRollOptions - 1; break;
+        case Target::StepShift: lo = -elixir::kMaxShift; hi = elixir::kMaxShift; break;
         case Target::Tempo: lo = 40; hi = 300; break;
         case Target::Sync: hi = 1; break;
         case Target::Source: hi = 2; break;
@@ -239,6 +241,8 @@ int PanelModel::valueOf (const Target& t) const
         case Target::TrackNote: return processor.getTrackNote (t.track);
         case Target::StepVelocity: return pattern().velocity[st.voice][st.step].load();
         case Target::StepProbability: return pattern().probability[st.voice][st.step].load();
+        case Target::StepRoll: return pattern().roll[st.voice][st.step].load();
+        case Target::StepShift: return pattern().shift[st.voice][st.step].load();
         case Target::Tempo: return juce::roundToInt (processor.uiTempo.load());
         case Target::Sync: return syncParam != nullptr && syncParam->getValue() > 0.5f ? 1 : 0;
         case Target::Source: return sourceParam != nullptr ? juce::roundToInt (sourceParam->convertFrom0to1 (sourceParam->getValue())) : 2;
@@ -311,6 +315,8 @@ juce::String PanelModel::textOf (const Target& t) const
         case Target::TrackNote: return juce::MidiMessage::getMidiNoteName (v, true, true, 3) + " " + juce::String (v);
         case Target::StepVelocity: return v == 0 ? "off" : juce::String (v);
         case Target::StepProbability: return juce::String (v) + "%";
+        case Target::StepRoll: return v == 0 ? juce::String ("off") : "x" + juce::String (elixir::kRollHits[v]);
+        case Target::StepShift: return v > 0 ? "+" + juce::String (v) : juce::String (v);
         case Target::Tempo: return juce::String (processor.uiTempo.load(), 1);
         case Target::Sync: return v != 0 ? "on" : "off";
         case Target::Source: return juce::StringArray { "int", "midi", "both" }[v];
@@ -415,6 +421,14 @@ void PanelModel::setValue (const Target& t, int v)
             break;
         case Target::StepProbability:
             pattern().probability[st.voice][st.step] = (uint8_t) v;
+            markChanged();
+            break;
+        case Target::StepRoll:
+            pattern().roll[st.voice][st.step] = (uint8_t) v;
+            markChanged();
+            break;
+        case Target::StepShift:
+            pattern().shift[st.voice][st.step] = (int8_t) v;
             markChanged();
             break;
         case Target::Sync:
@@ -640,12 +654,7 @@ void PanelModel::voicePressed (int voice)
         else
         {
             auto& p = pattern();
-            for (int s = 0; s < elixir::kSeqSteps; ++s)
-            {
-                p.velocity[voice][s] = p.velocity[copySource][s].load();
-                p.probability[voice][s] = p.probability[copySource][s].load();
-            }
-            p.length[voice] = p.length[copySource].load();
+            p.copyTrack (p, copySource, voice);
             copyStage = 0;
             flash = juce::String ("COPIED ") + kVoiceShort[copySource] + " > " + kVoiceShort[voice];
             messageTimer = 45;
@@ -736,18 +745,7 @@ bool PanelModel::stepPressed (int index, bool popup)
             if (copyStage == 1) { copySource = index; copyStage = 2; break; }
             if (copyStage == 2)
             {
-                auto& from = seq().patterns[(size_t) copySource];
-                auto& to = seq().patterns[(size_t) index];
-                for (int t = 0; t < elixir::kSeqTracks; ++t)
-                {
-                    for (int s = 0; s < elixir::kSeqSteps; ++s)
-                    {
-                        to.velocity[t][s] = from.velocity[t][s].load();
-                        to.probability[t][s] = from.probability[t][s].load();
-                    }
-                    to.length[t] = from.length[t].load();
-                }
-                to.shuffle = from.shuffle.load();
+                seq().patterns[(size_t) index].copyFrom (seq().patterns[(size_t) copySource]);
                 copyStage = 0;
                 flash = "COPIED PATTERN " + juce::String (copySource + 1) + " > " + juce::String (index + 1);
                 messageTimer = 45;
@@ -776,8 +774,7 @@ bool PanelModel::stepPressed (int index, bool popup)
             if (copyStage == 2)
             {
                 auto& p = pattern();
-                p.velocity[st.voice][step] = p.velocity[st.voice][copySource].load();
-                p.probability[st.voice][step] = p.probability[st.voice][copySource].load();
+                p.copyStep (p, st.voice, copySource, st.voice, step);
                 copyStage = 0;
                 flash = "COPIED STEP " + juce::String (copySource + 1) + " > " + juce::String (step + 1);
                 messageTimer = 45;
@@ -834,11 +831,7 @@ void PanelModel::executeClear()
     auto& p = pattern();
     if (clearTarget == 0)
     {
-        for (int s = 0; s < elixir::kSeqSteps; ++s)
-        {
-            p.velocity[st.voice][s] = 0;
-            p.probability[st.voice][s] = 100;
-        }
+        p.clearTrack (st.voice);
         flash = juce::String ("CLEARED TRACK ") + kVoiceShort[st.voice];
     }
     else

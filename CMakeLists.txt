@@ -133,3 +133,10 @@ target_compile_definitions(elixir_kittest PRIVATE JUCE_STANDALONE_APPLICATION=0)
 add_executable(elixir_fxrender tools/render/fx_render.cpp src/engine/FxBus.cpp src/engine/Oscillator.cpp src/engine/Tables.cpp)
 target_include_directories(elixir_fxrender PRIVATE src)
 target_compile_definitions(elixir_fxrender PRIVATE ELIXIR_EMULATE_X86_CASTS=1)
+
+# Off-screen screenshots of PANEL and GRID: build/Release/elixir_uishot.exe <folder>
+add_executable(elixir_uishot tools/uishot/uishot.cpp)
+target_include_directories(elixir_uishot PRIVATE src)
+target_link_libraries(elixir_uishot PRIVATE Elixir juce::juce_audio_utils juce::juce_dsp
+    juce::juce_recommended_config_flags)
+target_compile_definitions(elixir_uishot PRIVATE JUCE_STANDALONE_APPLICATION=0)

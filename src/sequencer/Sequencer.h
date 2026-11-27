@@ -3,7 +3,11 @@
 //  - swing ("shuffle", 0-127) delays every odd 16th by shuffle/127 x 16/24 of a step;
 //  - probability: a step plays when a roll of 1-100 is <= its probability (0-100);
 //  - each track has its own length (polymeter); there is no separate accent, a step's velocity
-//    does that job (the GRID uses 100 for "on" and 127 for "accent").
+//    does that job (the GRID uses 100 for "on" and 127 for "accent");
+//  - per step roll (the firmware calls it "flam": x2 x3 x4 x6 x8 hits in the step, same velocity) and
+//    shift (-7..+7 eighths of a step), on the firmware's grid of 24 pulses per step. A step shifted
+//    early is looked at one step ahead; when two hits of a track land on the same pulse, the later
+//    step's wins (firmware priority next > current > prev).
 // Steps are placed by absolute 16th number since the song start, so a track of length L plays step
 // (n mod L): looping, jumping and pattern switching stay in time without any counters to reset.
 //
@@ -33,14 +37,47 @@ namespace elixir
         {
             for (int t = 0; t < kSeqTracks; ++t)
             {
-                for (int s = 0; s < kSeqSteps; ++s)
-                {
-                    velocity[t][s] = 0;
-                    probability[t][s] = 100;
-                }
+                clearTrack (t);
                 length[t] = 16;
             }
             shuffle = 0;
+        }
+
+        void clearTrack (int t) noexcept
+        {
+            for (int s = 0; s < kSeqSteps; ++s)
+                clearStep (t, s);
+        }
+
+        void clearStep (int t, int s) noexcept
+        {
+            velocity[t][s] = 0;
+            probability[t][s] = 100;
+            roll[t][s] = 0;
+            shift[t][s] = 0;
+        }
+
+        /** Copies one step (everything about it) from `from` (track ft, step fs) to track t, step s. */
+        void copyStep (const Pattern& from, int ft, int fs, int t, int s) noexcept
+        {
+            velocity[t][s] = from.velocity[ft][fs].load();
+            probability[t][s] = from.probability[ft][fs].load();
+            roll[t][s] = from.roll[ft][fs].load();
+            shift[t][s] = from.shift[ft][fs].load();
+        }
+
+        void copyTrack (const Pattern& from, int ft, int t) noexcept
+        {
+            for (int s = 0; s < kSeqSteps; ++s)
+                copyStep (from, ft, s, t, s);
+            length[t] = from.length[ft].load();
+        }
+
+        void copyFrom (const Pattern& from) noexcept
+        {
+            for (int t = 0; t < kSeqTracks; ++t)
+                copyTrack (from, t, t);
+            shuffle = from.shuffle.load();
         }
 
         bool isEmpty() const noexcept
@@ -50,7 +87,7 @@ namespace elixir
                 if (length[t] != 16)
                     return false;
                 for (int s = 0; s < kSeqSteps; ++s)
-                    if (velocity[t][s] != 0 || probability[t][s] != 100)
+                    if (velocity[t][s] != 0 || probability[t][s] != 100 || roll[t][s] != 0 || shift[t][s] != 0)
                         return false;
             }
             return shuffle == 0;
@@ -58,9 +95,16 @@ namespace elixir
 
         std::atomic<uint8_t> velocity[kSeqTracks][kSeqSteps];     // 0 = off, 1-127
         std::atomic<uint8_t> probability[kSeqTracks][kSeqSteps];  // 0-100
+        std::atomic<uint8_t> roll[kSeqTracks][kSeqSteps];         // firmware "flam": 0 off, 1 x2, 2 x3, 3 x4, 4 x6, 5 x8
+        std::atomic<int8_t> shift[kSeqTracks][kSeqSteps];         // -7..+7 eighths of a step (firmware step shift)
         std::atomic<uint8_t> length[kSeqTracks];                  // 1-64
         std::atomic<uint8_t> shuffle;                             // 0-127
     };
+
+    constexpr int kRollOptions = 6;
+    /** Hits per step for each roll setting. */
+    constexpr int kRollHits[kRollOptions] = { 1, 2, 3, 4, 6, 8 };
+    constexpr int kMaxShift = 7;
 
     class Sequencer
     {
@@ -114,6 +158,7 @@ namespace elixir
             {
                 blockStartPpq = tr.ppq;
                 lastFired = kNone;   // started, located or looped by the host
+                clearPending();
             }
 
             wrapSample = -1.0;
@@ -139,11 +184,13 @@ namespace elixir
                 return;
 
             const double a = (double) from, b = (double) to;
+            lastFireSample = from;
 
             if (wrapSample >= 0.0 && wrapSample < b && wrapSample >= a)
             {
                 scan (a, wrapSample, fire);
                 lastFired = kNone;   // the host's loop restarts here
+                clearPending();      // rolls / shifts running past the loop end are cut
                 scan (wrapSample, b, fire);
             }
             else
@@ -169,7 +216,11 @@ namespace elixir
                 const double grace = std::max ((double) blockSamples, 0.020 * sampleRate) * transport.ppqPerSample;
                 const double dt = q - stepTime (lastFired, patterns[slot].shuffle.load (std::memory_order_relaxed));
                 if (dt >= 0.0 && dt <= grace + 1.0e-9)
-                    playStep (lastFired, sample, fire);
+                {
+                    playStep (lastFired);
+                    lastFireSample = sample;
+                    flush ((double) sample, q, (double) sample + kSlack, fire);
+                }
             }
             publish();
         }
@@ -227,6 +278,9 @@ namespace elixir
     private:
         static constexpr int64_t kNone = std::numeric_limits<int64_t>::min();
         static constexpr double kStep = 0.25;            // a 16th note, in quarter notes
+        static constexpr double kSlack = 1.0e-3;         // samples
+        static constexpr int kPulses = 24;               // firmware: 24 pulses per step
+        static constexpr int kMaxPending = 32;           // scheduled hits per track
 
         static double stepTime (int64_t n, int shuffle) noexcept
         {
@@ -265,7 +319,6 @@ namespace elixir
             // decide by sample position (rounded with a little slack), not by comparing positions in
             // quarter notes, so float rounding can't push a step one sample early or across a block edge;
             // lastFired stops a step that was already played from playing twice
-            const double slack = 1.0e-3;   // samples
             const double early = 0.5;      // a step up to half a sample before the range still counts
                                            // (hosts round their start position)
             const int64_t first = (int64_t) std::floor (qa / kStep) - 1;
@@ -275,14 +328,99 @@ namespace elixir
                 if (lastFired != kNone && n <= lastFired)
                     continue;
                 const double x = a + (stepTime (n, shuffle) - qa) / transport.ppqPerSample;
-                if (x < a - early || x >= b - slack)
+                if (x < a - early || x >= b - kSlack)
                     continue;
-                playStep (n, std::max ((int) a, (int) std::floor (x + slack)), fire);
+                flush (a, qa, std::max (a, x), fire);     // rolls / shifted hits before this step
+                playStep (n);
+                flush (a, qa, std::max (a, x) + kSlack, fire);   // the step itself
+            }
+            flush (a, qa, b - kSlack, fire);
+        }
+
+        /** Fires the scheduled hits (all tracks, in time order) that fall before sample `limit`.
+            a / qa: a sample of this block and its song position, to place hits. */
+        template <typename Fire>
+        void flush (double a, double qa, double limit, Fire& fire) noexcept
+        {
+            for (;;)
+            {
+                int bt = -1, bi = -1;
+                double bq = 0.0;
+                for (int t = 0; t < kSeqTracks; ++t)
+                    for (int i = 0; i < numPending[(size_t) t]; ++i)
+                        if (bt < 0 || pending[(size_t) t][(size_t) i].ppq < bq)
+                        {
+                            bt = t; bi = i;
+                            bq = pending[(size_t) t][(size_t) i].ppq;
+                        }
+                if (bt < 0)
+                    return;
+                const double x = a + (bq - qa) / transport.ppqPerSample;
+                if (x >= limit)
+                    return;
+                const uint8_t vel = pending[(size_t) bt][(size_t) bi].velocity;
+                auto& list = pending[(size_t) bt];
+                list[(size_t) bi] = list[(size_t) (numPending[(size_t) bt] - 1)];
+                --numPending[(size_t) bt];
+                if ((mutes >> bt) & 1u)
+                    continue;
+                const int sample = std::max (lastFireSample, std::max ((int) a, (int) std::floor (x + kSlack)));
+                lastFireSample = sample;
+                fire (sample, bt, vel);
             }
         }
 
-        template <typename Fire>
-        void playStep (int64_t n, int sample, Fire& fire) noexcept
+        /** Puts a hit on a track's list; a hit already on that pulse is replaced (the later step wins). */
+        void schedule (int t, double q, uint8_t vel) noexcept
+        {
+            auto& list = pending[(size_t) t];
+            const double tol = kStep / (2.0 * kPulses);
+            for (int i = 0; i < numPending[(size_t) t]; ++i)
+                if (std::abs (list[(size_t) i].ppq - q) < tol)
+                {
+                    list[(size_t) i].velocity = vel;
+                    return;
+                }
+            if (numPending[(size_t) t] < kMaxPending)
+                list[(size_t) (numPending[(size_t) t]++)] = { q, vel };
+        }
+
+        /** Schedules a step's hits. part < 0: only the ones shifted before the step (looked at one step
+            early), part > 0: only the rest, 0: all (shift before the step clamped to the step). Hits
+            are never placed before `notBefore`. */
+        void scheduleStep (int t, const Pattern& p, int idx, int64_t n, int shuffle, int part, double notBefore) noexcept
+        {
+            const uint8_t vel = p.velocity[t][idx].load (std::memory_order_relaxed);
+            const int rollSetting = std::min ((int) p.roll[t][idx].load (std::memory_order_relaxed), kRollOptions - 1);
+            const int hits = kRollHits[rollSetting];
+            const int sh = std::max (-kMaxShift, std::min (kMaxShift, (int) p.shift[t][idx].load (std::memory_order_relaxed)));
+            const double start = stepTime (n, shuffle);
+            for (int h = 0; h < hits; ++h)
+            {
+                const int pulse = h * (kPulses / hits) + 3 * sh;   // firmware: shift x 3 pulses
+                if (part < 0 && pulse >= 0) continue;
+                if (part > 0 && pulse < 0) continue;
+                const double q = (part == 0 && pulse < 0) ? start : start + (double) pulse * (kStep / kPulses);
+                schedule (t, std::max (q, notBefore), vel);
+            }
+        }
+
+        bool decide (const Pattern& p, int t, int idx) noexcept
+        {
+            if (p.velocity[t][idx].load (std::memory_order_relaxed) == 0)
+                return false;
+            const int prob = p.probability[t][idx].load (std::memory_order_relaxed);
+            return prob >= 100 || (int) (nextRandom() % 100u) + 1 <= prob;
+        }
+
+        void clearPending() noexcept
+        {
+            numPending.fill (0);
+            lookaheadStep.fill (kNone);
+        }
+
+        /** Step n begins: schedules its hits (and the early-shifted hits of step n + 1). */
+        void playStep (int64_t n) noexcept
         {
             lastFired = n;
             const int slot = playingSlot();
@@ -291,26 +429,33 @@ namespace elixir
                 return;
 
             auto& p = patterns[(size_t) slot];
+            const int shuffle = p.shuffle.load (std::memory_order_relaxed);
+            const double now = stepTime (n, shuffle);
             for (int t = 0; t < kSeqTracks; ++t)
             {
                 const int len = std::max (1, std::min ((int) p.length[t].load (std::memory_order_relaxed), kSeqSteps));
                 const int idx = (int) (((n % len) + len) % len);
                 stepIndex[t] = idx;
 
-                if ((mutes >> t) & 1u)
-                    continue;
+                // this step: its early part was scheduled one step ago (if it was looked at)
+                const bool lookedAt = lookaheadStep[(size_t) t] == n;
+                lookaheadStep[(size_t) t] = kNone;
+                const bool plays = lookedAt ? lookaheadPlays[(size_t) t] : decide (p, t, idx);
                 if (skipStep[(size_t) t] == n)
-                {
                     skipStep[(size_t) t] = kNone;   // just recorded live: already heard
-                    continue;
+                else if (plays && ! ((mutes >> t) & 1u))
+                    scheduleStep (t, p, idx, n, shuffle, lookedAt ? 1 : 0, now);
+
+                // next step shifted early: its first hits fall inside this step
+                const int nextIdx = (int) ((((n + 1) % len) + len) % len);
+                if (p.velocity[t][nextIdx].load (std::memory_order_relaxed) != 0
+                    && p.shift[t][nextIdx].load (std::memory_order_relaxed) < 0)
+                {
+                    lookaheadStep[(size_t) t] = n + 1;
+                    lookaheadPlays[(size_t) t] = decide (p, t, nextIdx);
+                    if (lookaheadPlays[(size_t) t] && ! ((mutes >> t) & 1u))
+                        scheduleStep (t, p, nextIdx, n + 1, shuffle, -1, now);
                 }
-                const uint8_t vel = p.velocity[t][idx].load (std::memory_order_relaxed);
-                if (vel == 0)
-                    continue;
-                const int prob = p.probability[t][idx].load (std::memory_order_relaxed);
-                if (prob < 100 && (int) (nextRandom() % 100u) + 1 > prob)
-                    continue;
-                fire (sample, t, vel);
             }
             stepSlot = slot;
         }
@@ -321,6 +466,7 @@ namespace elixir
             lastFired = kNone;
             lastFiredPlayed = false;
             stepSlot = -1;
+            clearPending();
         }
 
         void removeHeld (int slot) noexcept
@@ -367,5 +513,12 @@ namespace elixir
         std::array<int64_t, kSeqTracks> skipStep { kNone, kNone, kNone, kNone, kNone, kNone, kNone };
         int stepSlot = -1;
         uint32_t rng = 0x2545F491u;
+
+        struct Hit { double ppq; uint8_t velocity; };
+        std::array<std::array<Hit, kMaxPending>, kSeqTracks> pending {};
+        std::array<int, kSeqTracks> numPending {};
+        std::array<int64_t, kSeqTracks> lookaheadStep { kNone, kNone, kNone, kNone, kNone, kNone, kNone };
+        std::array<bool, kSeqTracks> lookaheadPlays {};
+        int lastFireSample = 0;
     };
 }

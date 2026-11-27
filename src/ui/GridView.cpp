@@ -175,18 +175,7 @@ void GridView::showSlotMenu (int slot)
                          if (r >= 100) processor.assignNote (owner, r - 100);
                          if (r == 3)
                          {
-                             const auto& from = seq.patterns[(size_t) slot];
-                             auto& to = seq.patterns[(size_t) slot + 1];
-                             for (int t = 0; t < elixir::kSeqTracks; ++t)
-                             {
-                                 for (int s = 0; s < elixir::kSeqSteps; ++s)
-                                 {
-                                     to.velocity[t][s] = from.velocity[t][s].load();
-                                     to.probability[t][s] = from.probability[t][s].load();
-                                 }
-                                 to.length[t] = from.length[t].load();
-                             }
-                             to.shuffle = from.shuffle.load();
+                             seq.patterns[(size_t) slot + 1].copyFrom (seq.patterns[(size_t) slot]);
                          }
                          if (r == 4) seq.patterns[(size_t) slot].clear();
                          if (r > 0) changed();
@@ -208,8 +197,38 @@ void GridView::showStepMenu (int track, int step)
     const int probs[] = { 100, 75, 50, 25, 10 };
     for (int i = 0; i < 5; ++i)
         m.addItem (10 + i, "Probability " + juce::String (probs[i]) + "%", true, prob == probs[i]);
+
+    // roll (the LXR's step "flam"): extra hits inside the step, at the same velocity
+    const int roll = p.roll[track][step].load();
+    juce::PopupMenu rolls;
+    const char* rollNames[elixir::kRollOptions] = { "Off", "x2  (1/32)", "x3  (1/32 triplets)", "x4  (1/64)",
+                                                    "x6  (1/64 triplets)", "x8  (1/128)" };
+    for (int i = 0; i < elixir::kRollOptions; ++i)
+        rolls.addItem (20 + i, rollNames[i], true, roll == i);
+    m.addSeparator();
+    m.addSubMenu ("Roll" + (roll > 0 ? "  (x" + juce::String (elixir::kRollHits[roll]) + ")" : juce::String()), rolls);
+
+    // shift: play the step up to 7/8 of a step early or late
+    const int sh = p.shift[track][step].load();
+    juce::PopupMenu shifts;
+    for (int v = -elixir::kMaxShift; v <= elixir::kMaxShift; ++v)
+        shifts.addItem (40 + v + elixir::kMaxShift,
+                        v == 0 ? juce::String ("On the beat")
+                               : juce::String (std::abs (v)) + "/8 step " + (v < 0 ? "early" : "late"),
+                        true, sh == v);
+    m.addSubMenu ("Shift" + (sh != 0 ? "  (" + juce::String (sh > 0 ? "+" : "") + juce::String (sh) + "/8)" : juce::String()), shifts);
+
     m.showMenuAsync (juce::PopupMenu::Options().withMousePosition(), [this, track, step, probs] (int r)
     {
+        auto& pt = pattern();
+        if ((r >= 20 && r < 20 + elixir::kRollOptions) || (r >= 40 && r <= 40 + 2 * elixir::kMaxShift))
+        {
+            if (r < 40) pt.roll[track][step] = (uint8_t) (r - 20);
+            else        pt.shift[track][step] = (int8_t) (r - 40 - elixir::kMaxShift);
+            if (pt.velocity[track][step].load() == 0)
+                pt.velocity[track][step] = elixir::kVelocityOn;   // choosing a roll / shift turns the step on
+            changed();
+        }
         if (r == 1) setStep (track, step, 0);
         if (r == 2) setStep (track, step, elixir::kVelocityOn);
         if (r == 3) setStep (track, step, elixir::kVelocityAccent);
@@ -603,6 +622,37 @@ void GridView::paint (juce::Graphics& g)
                 g.drawText (juce::String (prob) + "%", r.reduced (2.0f), juce::Justification::centredTop);
             }
 
+            const int roll = pat.roll[t][step].load();
+            const int sh = pat.shift[t][step].load();
+            const auto ink = juce::Colour (0xff120a1f).withAlpha (0.88f * alpha);
+            if (vel > 0 && roll > 0)
+            {
+                // roll: one bar per hit along the bottom, and "x3" etc. in the middle
+                const int hits = elixir::kRollHits[roll];
+                const auto strip = r.reduced (7.0f, 0.0f).removeFromBottom (13.0f).withTrimmedBottom (6.0f);
+                const float gap = strip.getWidth() / (float) hits;
+                g.setColour (ink);
+                for (int h = 0; h < hits; ++h)
+                    g.fillRoundedRectangle (strip.getX() + h * gap + 0.5f, strip.getY(), juce::jmax (2.0f, gap - 2.5f), strip.getHeight(), 1.5f);
+                g.setFont (theme::mono (15.0f, true));
+                g.drawText ("x" + juce::String (hits), r.withTrimmedBottom (10.0f).withTrimmedTop (prob < 100 ? 10.0f : 0.0f),
+                            juce::Justification::centred);
+            }
+            if (vel > 0 && sh != 0)
+            {
+                // shift: an arrow at the side the step moves to, with the amount (eighths of a step)
+                const float d = sh < 0 ? -1.0f : 1.0f;
+                const float cx = sh < 0 ? r.getX() + 9.0f : r.getRight() - 9.0f;
+                const float cy = r.getCentreY() - (roll > 0 ? 6.0f : 4.0f);
+                juce::Path arrow;
+                arrow.addTriangle (cx + 6.0f * d, cy, cx - 4.0f * d, cy - 6.5f, cx - 4.0f * d, cy + 6.5f);
+                g.setColour (ink);
+                g.fillPath (arrow);
+                g.setFont (theme::mono (12.0f, true));
+                g.drawText (juce::String (std::abs (sh)), juce::Rectangle<float> (cx - 9.0f, cy + 7.0f, 18.0f, 14.0f),
+                            juce::Justification::centred);
+            }
+
             g.setColour ((vel > 0 ? kCellOnEdge : kCellEdge).withMultipliedAlpha (alpha));
             g.drawRoundedRectangle (r.reduced (0.5f), 6.0f, 1.0f);
 
@@ -652,6 +702,6 @@ void GridView::paint (juce::Graphics& g)
     swatch (kCellOn, kCellOn, "On");
     swatch (kCellAccent, kCellAccent, "Accent");
     g.setColour (theme::muted);
-    g.drawText ("Click a cell to cycle, drag to paint, right-click for probability. Per-track length allows polymeters, as on the hardware.",
+    g.drawText ("Click a cell to cycle, drag to paint, right-click for probability, roll and shift. Per-track length allows polymeters, as on the hardware.",
                 (int) x + 8, (int) ly, (int) (w - x - kLeft), 18, juce::Justification::centredLeft);
 }

@@ -381,6 +381,18 @@ juce::ValueTree ElixirProcessor::patternsToTree() const
                 steps << juce::String::toHexString ((int) p.velocity[t][s].load()).paddedLeft ('0', 2)
                       << juce::String::toHexString ((int) p.probability[t][s].load()).paddedLeft ('0', 2);
             pat.setProperty (kTrackKeys[t], steps, nullptr);
+
+            // roll + shift: one hex pair per step, (roll << 4) | (shift + 7); only if any is set
+            juce::String timing;
+            bool anyTiming = false;
+            for (int s = 0; s < elixir::kSeqSteps; ++s)
+            {
+                const int r = p.roll[t][s].load(), sh = p.shift[t][s].load();
+                anyTiming = anyTiming || r != 0 || sh != 0;
+                timing << juce::String::toHexString ((r << 4) | (sh + elixir::kMaxShift)).paddedLeft ('0', 2);
+            }
+            if (anyTiming)
+                pat.setProperty (juce::String (kTrackKeys[t]) + "_timing", timing, nullptr);
         }
         pat.setProperty ("lengths", lengths.joinIntoString (","), nullptr);
         seq.appendChild (pat, nullptr);
@@ -416,6 +428,13 @@ void ElixirProcessor::patternsFromTree (const juce::ValueTree& seq)
             {
                 p.velocity[t][s] = (uint8_t) juce::jlimit (0, 127, steps.substring (s * 4, s * 4 + 2).getHexValue32());
                 p.probability[t][s] = (uint8_t) juce::jlimit (0, 100, steps.substring (s * 4 + 2, s * 4 + 4).getHexValue32());
+            }
+            const auto timing = pat.getProperty (juce::String (kTrackKeys[t]) + "_timing").toString();
+            for (int s = 0; s < elixir::kSeqSteps && (s + 1) * 2 <= timing.length(); ++s)
+            {
+                const int b = timing.substring (s * 2, s * 2 + 2).getHexValue32();
+                p.roll[t][s] = (uint8_t) juce::jlimit (0, elixir::kRollOptions - 1, b >> 4);
+                p.shift[t][s] = (int8_t) juce::jlimit (-elixir::kMaxShift, elixir::kMaxShift, (b & 15) - elixir::kMaxShift);
             }
         }
     }
