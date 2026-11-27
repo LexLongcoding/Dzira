@@ -69,6 +69,33 @@ public:
     /** The target knob 0-3 is on right now. */
     Target knobTarget (int knob) const { return currentTargets()[(size_t) (st.half * 4 + knob)]; }
 
+    // buttons, encoder and cursor: the same for mouse clicks and MIDI-learned controls
+    void selectPressed (int page);
+    void modePressed (int mode);
+    void voicePressed (int voice);
+    bool stepPressed (int index, bool popup);   // true: the view should show the slot's key menu
+    void barPressed (int bar);
+    void shiftPressed();
+    void copyPressed();
+    void recPressed();
+    void playPressed();
+    void encoderTurn (int dir);
+    void encoderClick();
+    void moveCursor (int inc);
+    void executeClear();
+    void showNotYet (const juce::String& what);
+    bool lfoUnrouted() const;     // this voice's LFO has DST "Off"
+    bool veloUnrouted() const;    // this voice's velocity has DST "Off"
+    void hintIfUnrouted (int slot);
+
+    bool shiftOn = false;
+    int copyStage = 0;            // 0 off, 1 waiting for source, 2 waiting for target
+    int copySource = -1;
+    int clearTarget = 0;          // 0 track, 1 pattern
+    juce::String notYetText;
+    juce::String flash;           // short message on the display (e.g. "COPIED")
+    int messageTimer = 0;
+
     int activeSlot() const;      // pattern slot shown (held key, else selected)
     elixir::Sequencer& seq() const;
     elixir::Pattern& pattern() const;

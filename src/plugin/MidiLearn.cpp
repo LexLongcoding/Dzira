@@ -102,6 +102,24 @@ void MidiLearn::handle (int channel, int cc, int value)
                 model.nudge (t, steps);
             model.endGesture (t);
         }
+        else if (target.startsWith ("button:"))
+        {
+            // a press is the value going up past the middle (momentary buttons send 127, then 0)
+            if (value >= 64 && (previous < 64))
+                pressButton (target.fromFirstOccurrenceOf ("button:", false, false));
+        }
+        else if (target == "encoder")
+        {
+            int steps = 0;
+            const bool relativeValue = value <= 7 || value >= 121;
+            const bool relativeBefore = previous < 0 || previous <= 7 || previous >= 121;
+            if (relativeValue && relativeBefore)
+                steps = value < 64 ? value : value - 128;           // endless encoder: +n / -n ("two's complement")
+            else if (previous >= 0)
+                steps = juce::jlimit (-8, 8, value - previous);     // ordinary knob: how far it moved
+            for (int i = 0; i < std::abs (steps); ++i)
+                model.encoderTurn (steps > 0 ? 1 : -1);
+        }
         else if (target.startsWith ("param:"))
         {
             if (auto* prm = processor.parameters.getParameter (target.fromFirstOccurrenceOf ("param:", false, false)))
@@ -112,6 +130,22 @@ void MidiLearn::handle (int channel, int cc, int value)
             }
         }
     }
+}
+
+void MidiLearn::pressButton (const juce::String& id)
+{
+    auto& model = processor.panelModel();
+    const int n = id.getTrailingIntValue();
+    if (id.startsWith ("select"))      model.selectPressed (juce::jlimit (0, 7, n));
+    else if (id.startsWith ("mode"))   model.modePressed (juce::jlimit (0, 3, n));
+    else if (id.startsWith ("voice"))  model.voicePressed (juce::jlimit (0, 6, n));
+    else if (id.startsWith ("step"))   model.stepPressed (juce::jlimit (0, 15, n), false);
+    else if (id.startsWith ("bar"))    model.barPressed (juce::jlimit (0, 3, n));
+    else if (id == "shift")            model.shiftPressed();
+    else if (id == "copy")             model.copyPressed();
+    else if (id == "rec")              model.recPressed();
+    else if (id == "play")             model.playPressed();
+    else if (id == "encoderclick")     model.encoderClick();
 }
 
 void MidiLearn::setLearnMode (bool on)
@@ -151,6 +185,23 @@ juce::String MidiLearn::tagFor (const juce::String& target) const
 
 juce::String MidiLearn::describe (const juce::String& target) const
 {
+    if (target.startsWith ("button:"))
+    {
+        const auto id = target.fromFirstOccurrenceOf ("button:", false, false);
+        const int n = id.getTrailingIntValue();
+        const char* pages[] = { "OSC", "AEG", "MOD", "FM", "CLICK", "FIL", "LFO", "MIX" };
+        const char* modes[] = { "VOICE", "PERF", "LOAD", "SAVE" };
+        const char* voices[] = { "D1", "D2", "D3", "SN", "CY", "CH", "OH" };
+        if (id.startsWith ("select")) return juce::String ("SELECT ") + pages[juce::jlimit (0, 7, n)];
+        if (id.startsWith ("mode"))   return juce::String ("MODE ") + modes[juce::jlimit (0, 3, n)];
+        if (id.startsWith ("voice"))  return juce::String ("VOICE ") + voices[juce::jlimit (0, 6, n)];
+        if (id.startsWith ("step"))   return "STEP " + juce::String (n + 1);
+        if (id.startsWith ("bar"))    return "BAR " + juce::String (n + 1);
+        if (id == "encoderclick")     return "ENCODER PRESS";
+        return id.toUpperCase();
+    }
+    if (target == "encoder")
+        return "THE ENCODER (turn)";
     if (target.startsWith ("knob"))
         return "KNOB " + juce::String (target.getTrailingIntValue()) + " (follows the display)";
     if (auto* prm = processor.parameters.getParameter (target.fromFirstOccurrenceOf ("param:", false, false)))

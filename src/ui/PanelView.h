@@ -46,22 +46,9 @@ private:
     elixir::Sequencer& seq() const { return model.seq(); }
     elixir::Pattern& pattern() const { return model.pattern(); }
     void markChanged() { model.markChanged(); }
-    void moveCursor (int inc);
 
-    // button handlers
-    void selectPressed (int page);
-    void modePressed (int mode);
-    void voicePressed (int voice, const juce::ModifierKeys&);
+
     void stepPressed (int index, const juce::ModifierKeys&);
-    void stepReleased (int index);
-    void barPressed (int bar);
-    void shiftPressed();
-    void copyPressed();
-    void executeClear();
-    void showNotYet (const juce::String& what);
-    bool lfoUnrouted() const;     // this voice's LFO has DST "Off"
-    bool veloUnrouted() const;    // this voice's velocity has DST "Off"
-    void hintIfUnrouted (int slot);
 
     // MIDI Learn
     /** On top of the panel while MIDI LEARN is on: catches clicks on knobs and faders (to pick what to
@@ -74,6 +61,9 @@ private:
         void paint (juce::Graphics&) override;
         PanelView& owner;
     };
+    struct Learnable { juce::Rectangle<float> area; bool round; juce::String target; };
+    std::vector<Learnable> learnables() const;
+    void showLearnMenu (const juce::String& target);
     juce::String learnTargetAt (juce::Point<int>) const;
     static juce::String knobTarget (int knob) { return "knob" + juce::String (knob + 1); }
     juce::String faderTarget (int fader) const;
@@ -100,13 +90,6 @@ private:
     std::array<panel::RoundButton, 4> bars;
 
     std::array<float, 4> knobAccum {};
-    bool shiftOn = false;
-    int copyStage = 0;            // 0 off, 1 waiting for source, 2 waiting for target
-    int copySource = -1;
-    int clearTarget = 0;          // 0 track, 1 pattern
-    juce::String notYetText;
-    int messageTimer = 0;
-    juce::String flash;           // short message on the display (e.g. "COPIED")
     bool blink = false;
     int blinkCounter = 0;
     int lastRecorded = 0;

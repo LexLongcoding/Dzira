@@ -111,7 +111,7 @@ ElixirEditor::ElixirEditor (ElixirProcessor& p)
     midiLearn.text = "MIDI LEARN";
     midiLearn.outlined = true;
     midiLearn.setBounds (1008, 22, 122, 36);
-    midiLearn.setTooltip ("MIDI LEARN: click a knob or fader, then move a control on your MIDI controller.\n"
+    midiLearn.setTooltip ("MIDI LEARN: click a knob, fader or button, then move or press a control on your MIDI controller.\n"
                           "Right-click for: save these links as the default for new Elixir instances, load it, clear all.");
     midiLearn.onClick = [this]
     {

@@ -73,6 +73,44 @@ int main()
         sendCC (*p, 1, 74, 10);
         check (learn.tagFor ("knob1").isEmpty() && learn.tagFor ("knob2") == "CC74", "re-learning CC 74 on knob 2 frees knob 1");
 
+        // 7: a button link: SELECT FIL on CC 20 (press = 127, release = 0)
+        p->panelState.voice = 0; p->panelState.page = 0; p->panelState.mode = 0;
+        learn.arm ("button:select5");
+        sendCC (*p, 1, 20, 127);
+        sendCC (*p, 1, 20, 0);
+        sendCC (*p, 1, 20, 127);
+        check (p->panelState.page == 5, "button link presses SELECT FIL");
+        sendCC (*p, 1, 20, 127);   // held / repeated value: not a new press
+        check (p->panelState.page == 5 && p->panelState.half == 0, "a repeated 127 without release isn't a second press");
+        sendCC (*p, 1, 20, 0);
+        sendCC (*p, 1, 20, 127);   // second press of the same SELECT: second half, if the page has one
+        check (p->panelState.page == 5, "release then press again works");
+
+        // 8: step button: toggles a step of the selected voice
+        learn.arm ("button:step2");
+        sendCC (*p, 1, 30, 127);   // learning press
+        sendCC (*p, 1, 30, 0);
+        const int before8 = p->sequencer.patterns[0].velocity[0][2].load();
+        sendCC (*p, 1, 30, 127);
+        check (before8 == 0 && p->sequencer.patterns[0].velocity[0][2].load() > 0, "step button link toggles step 3 on");
+
+        // 9: SHIFT then step 16 by MIDI: PATTERN mode
+        learn.arm ("button:shift"); sendCC (*p, 1, 40, 127); sendCC (*p, 1, 40, 0);
+        learn.arm ("button:step15"); sendCC (*p, 1, 41, 127); sendCC (*p, 1, 41, 0);
+        sendCC (*p, 1, 40, 127); sendCC (*p, 1, 40, 0);
+        sendCC (*p, 1, 41, 127); sendCC (*p, 1, 41, 0);
+        check (p->panelState.mode == PanelModes::Pattern, "SHIFT + step 16 by MIDI opens PATTERN mode");
+
+        // 10: endless encoder (+1 / -1 as 1 / 127) moves the cursor
+        p->panelState.mode = PanelModes::Voice; p->panelState.page = 0; p->panelState.cursor = 0; p->panelState.edit = false;
+        learn.arm ("encoder");
+        sendCC (*p, 1, 50, 1);     // learning message
+        sendCC (*p, 1, 50, 1);
+        sendCC (*p, 1, 50, 1);
+        const int afterUp = p->panelState.cursor;
+        sendCC (*p, 1, 50, 127);
+        check (afterUp == 2 && p->panelState.cursor == 1, "endless encoder link: +1 +1 -1 moves the cursor 2 then back 1");
+
         p->getStateInformation (saved);
     }
     {

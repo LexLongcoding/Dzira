@@ -44,7 +44,7 @@ PanelView::PanelView (ElixirProcessor& p) : processor (p), model (p.panelModel()
             while (acc <= -perStep) { acc += perStep; --steps; }
             if (steps != 0)
             {
-                hintIfUnrouted (st.half * 4 + i);
+                model.hintIfUnrouted (st.half * 4 + i);
                 nudge (t, steps);
                 refresh();
             }
@@ -63,60 +63,28 @@ PanelView::PanelView (ElixirProcessor& p) : processor (p), model (p.panelModel()
     }
 
     addAndMakeVisible (encoder);
-    encoder.onTurn = [this] (int dir)
-    {
-        if (st.mode == LastStep || st.mode == LastStepAll)
-        {
-            const int len = juce::jlimit (1, elixir::kSeqSteps, (int) pattern().length[st.voice].load() + dir);
-            for (int t = 0; t < 7; ++t)
-                if (st.mode == LastStepAll || t == st.voice)
-                    pattern().length[t] = (uint8_t) len;
-            markChanged();
-        }
-        else if (st.mode == Clear)
-            clearTarget = juce::jlimit (0, 1, clearTarget + dir);
-        else if (st.mode == Pattern)
-            seq().selectedSlot = juce::jlimit (0, elixir::kPatternSlots - 1, seq().selectedSlot.load() + dir);
-        else if (st.edit)
-        {
-            const auto t = currentTargets()[(size_t) st.cursor];
-            hintIfUnrouted (st.cursor);
-            beginGesture (t);
-            nudge (t, dir);
-            endGesture (t);
-        }
-        else
-            moveCursor (dir);
-        refresh();
-    };
-    encoder.onClick = [this]
-    {
-        if (st.mode == Clear)
-            executeClear();
-        else if (st.mode == Voice || st.mode == Step || st.mode == Perf || st.mode == Config)
-            st.edit = ! st.edit;
-        refresh();
-    };
+    encoder.onTurn = [this] (int dir) { model.encoderTurn (dir); refresh(); };
+    encoder.onClick = [this] { model.encoderClick(); refresh(); };
 
     for (int i = 0; i < 8; ++i)
     {
         auto& b = selects[(size_t) i];
         b.label = kPageNames[i];
-        b.onPress = [this, i] (const juce::ModifierKeys&) { selectPressed (i); };
+        b.onPress = [this, i] (const juce::ModifierKeys&) { model.selectPressed (i); refresh(); };
         addAndMakeVisible (b);
     }
     for (int i = 0; i < 4; ++i)
     {
         auto& b = modes[(size_t) i];
         b.label = kModeNames[i];
-        b.onPress = [this, i] (const juce::ModifierKeys&) { modePressed (i); };
+        b.onPress = [this, i] (const juce::ModifierKeys&) { model.modePressed (i); refresh(); };
         addAndMakeVisible (b);
     }
     for (int i = 0; i < 7; ++i)
     {
         auto& b = voices[(size_t) i];
         b.label = kVoiceShort[i];
-        b.onPress = [this, i] (const juce::ModifierKeys& m) { voicePressed (i, m); };
+        b.onPress = [this, i] (const juce::ModifierKeys&) { model.voicePressed (i); refresh(); };
         addAndMakeVisible (b);
 
         auto& f = faders[(size_t) i];
@@ -132,26 +100,18 @@ PanelView::PanelView (ElixirProcessor& p) : processor (p), model (p.panelModel()
 
     shift.offColour = theme::text.withAlpha (0.92f);
     shift.offRing = juce::Colour (0xff8a8399);
-    shift.onPress = [this] (const juce::ModifierKeys&) { shiftPressed(); };
-    copy.onPress = [this] (const juce::ModifierKeys&) { copyPressed(); };
+    shift.onPress = [this] (const juce::ModifierKeys&) { model.shiftPressed(); refresh(); };
+    copy.onPress = [this] (const juce::ModifierKeys&) { model.copyPressed(); refresh(); };
     copy.altLabel = "CLEAR";
     rec.litColour = theme::rec;
     rec.litRing = juce::Colour (0xffffb3c4);
     rec.offColour = juce::Colour (0xff3a1d28);
     rec.offRing = juce::Colour (0xff8a3a52);
     rec.labelColour = juce::Colour (0xffff9db5);
-    rec.onPress = [this] (const juce::ModifierKeys&)
-    {
-        processor.recEnabled = ! processor.recEnabled.load();
-        refresh();
-    };
+    rec.onPress = [this] (const juce::ModifierKeys&) { model.recPressed(); refresh(); };
     play.litColour = theme::play;
     play.litRing = theme::playRing;
-    play.onPress = [this] (const juce::ModifierKeys&)
-    {
-        processor.playRequested = ! processor.playRequested.load();
-        refresh();
-    };
+    play.onPress = [this] (const juce::ModifierKeys&) { model.playPressed(); refresh(); };
     for (auto* b : { &shift, &copy, &rec, &play })
         addAndMakeVisible (*b);
 
@@ -164,8 +124,7 @@ PanelView::PanelView (ElixirProcessor& p) : processor (p), model (p.panelModel()
         if (auto it = alt.find (i + 1); it != alt.end())
             b.altLabel = it->second;
         b.onPress = [this, i] (const juce::ModifierKeys& m) { stepPressed (i, m); };
-        b.onRelease = [this, i] { stepReleased (i); };
-        addAndMakeVisible (b);
+                addAndMakeVisible (b);
     }
     for (int i = 0; i < 4; ++i)
     {
@@ -173,7 +132,7 @@ PanelView::PanelView (ElixirProcessor& p) : processor (p), model (p.panelModel()
         b.diameter = 34.0f;
         b.numberBeside = true;
         b.number = juce::String (i + 1);
-        b.onPress = [this, i] (const juce::ModifierKeys&) { barPressed (i); };
+        b.onPress = [this, i] (const juce::ModifierKeys&) { model.barPressed (i); refresh(); };
         addAndMakeVisible (b);
     }
 
@@ -201,347 +160,26 @@ PanelView::~PanelView()
         f.setLookAndFeel (nullptr);
 }
 
-void PanelView::moveCursor (int inc)
-{
-    if (st.mode != Voice)
-    {
-        // single-page modes: move within the page's filled slots
-        const auto t = currentTargets();
-        int c = st.cursor;
-        for (int n = 0; n < 8; ++n)
-        {
-            c = (c + inc + 8) % 8;
-            if (t[(size_t) c].kind != Target::None) break;
-        }
-        st.cursor = c;
-        st.half = c / 4;
-        return;
-    }
-
-    // voice mode: like the firmware, the cursor runs through every parameter of the voice,
-    // page by page (OSC 1-4, OSC 5-8, AEG ...), skipping empty slots
-    std::vector<std::pair<int, int>> order;
-    for (int p = 0; p < 8; ++p)
-        for (int i = 0; i < 8; ++i)
-            if (PanelModel::menuEntry (st.voice, p, i).par >= 0)
-                order.push_back ({ p, i });
-    if (order.empty()) return;
-    int at = 0;
-    for (size_t k = 0; k < order.size(); ++k)
-        if (order[k].first == st.page && order[k].second == st.cursor)
-            at = (int) k;
-    at = juce::jlimit (0, (int) order.size() - 1, at + inc);
-    st.page = order[(size_t) at].first;
-    st.cursor = order[(size_t) at].second;
-    st.half = st.cursor / 4;
-}
-
-// ---- buttons ------------------------------------------------------------------------------------
-
-void PanelView::selectPressed (int page)
-{
-    if (st.mode != Voice)
-    {
-        st.mode = Voice;
-        st.half = 0;
-    }
-    st.edit = false;
-    if (page == st.page)
-        st.half = (st.half == 0 && pageHasSecondHalf (page)) ? 1 : 0;   // same button again: other 4
-    else
-    {
-        st.page = page;
-        st.half = (st.half == 1 && pageHasSecondHalf (page)) ? 1 : 0;
-    }
-    st.cursor = st.half * 4;
-    refresh();
-}
-
-void PanelView::modePressed (int mode)
-{
-    st.edit = false;
-    copyStage = 0;
-    switch (mode)
-    {
-        case 0:   // VOICE; pressed again: STEP mode
-            st.mode = st.mode == Voice ? Step : Voice;
-            st.half = 0;
-            st.cursor = 0;
-            break;
-        case 1:
-            st.mode = Perf;
-            st.half = 0;
-            st.cursor = 0;
-            break;
-        case 2:
-            st.mode = Load;
-            break;
-        case 3:
-            st.mode = Save;
-            break;
-        default: break;
-    }
-    refresh();
-}
-
-void PanelView::voicePressed (int voice, const juce::ModifierKeys&)
-{
-    // COPY: voice -> voice copies that track of the pattern
-    if (copyStage > 0 && st.mode != Pattern)
-    {
-        if (copyStage == 1)
-        {
-            copySource = voice;
-            copyStage = 2;
-        }
-        else
-        {
-            auto& p = pattern();
-            for (int s = 0; s < elixir::kSeqSteps; ++s)
-            {
-                p.velocity[voice][s] = p.velocity[copySource][s].load();
-                p.probability[voice][s] = p.probability[copySource][s].load();
-            }
-            p.length[voice] = p.length[copySource].load();
-            copyStage = 0;
-            flash = juce::String ("COPIED ") + kVoiceShort[copySource] + " > " + kVoiceShort[voice];
-            messageTimer = 45;
-            markChanged();
-        }
-        refresh();
-        return;
-    }
-
-    // PERF mode, or SHIFT in the other modes: mute / unmute
-    if (st.mode == Perf || shiftOn)
-    {
-        if (auto* m = model.muteParams[(size_t) voice])
-        {
-            m->beginChangeGesture();
-            m->setValueNotifyingHost (m->getValue() > 0.5f ? 0.0f : 1.0f);
-            m->endChangeGesture();
-        }
-        shiftOn = false;
-        refresh();
-        return;
-    }
-
-    st.voice = voice;
-    st.edit = false;
-    if (st.mode != Voice && st.mode != Step)
-        st.mode = Voice;
-    // keep the cursor on the same page slot if it exists for this voice
-    if (PanelModel::menuEntry (voice, st.page, st.cursor).par < 0)
-    {
-        st.cursor = 0;
-        st.half = 0;
-    }
-    // like the hardware, show the bar this track is playing in
-    const int playing = seq().uiStep[(size_t) voice].load();
-    if (playing >= 0)
-        st.bar = playing / 16;
-    refresh();
-}
-
 void PanelView::stepPressed (int index, const juce::ModifierKeys& mods)
 {
-    const int step = st.bar * 16 + index;
-
-    if (shiftOn)
+    if (model.stepPressed (index, mods.isPopupMenu()))
     {
-        shiftOn = false;
-        switch (index + 1)
-        {
-            case 8:  showNotYet ("KIT: kits arrive with presets (Milestone 7)."); break;
-            case 10: showNotYet ("SONG: pattern chains aren't in Elixir yet."); break;
-            case 12: st.mode = Config; st.cursor = 0; st.half = 0; st.edit = false; break;
-            case 14: st.mode = st.mode == LastStep ? LastStepAll : LastStep; break;
-            case 16: st.mode = Pattern; break;
-            default: break;
-        }
-        refresh();
-        return;
-    }
-
-    switch (st.mode)
-    {
-        case Pattern:
-        {
-            if (copyStage == 1) { copySource = index; copyStage = 2; break; }
-            if (copyStage == 2)
-            {
-                auto& from = seq().patterns[(size_t) copySource];
-                auto& to = seq().patterns[(size_t) index];
-                for (int t = 0; t < elixir::kSeqTracks; ++t)
-                {
-                    for (int s = 0; s < elixir::kSeqSteps; ++s)
-                    {
-                        to.velocity[t][s] = from.velocity[t][s].load();
-                        to.probability[t][s] = from.probability[t][s].load();
-                    }
-                    to.length[t] = from.length[t].load();
-                }
-                to.shuffle = from.shuffle.load();
-                copyStage = 0;
-                flash = "COPIED PATTERN " + juce::String (copySource + 1) + " > " + juce::String (index + 1);
-                messageTimer = 45;
-                markChanged();
-                break;
-            }
-            if (mods.isPopupMenu())
-            {
-                const int owner = ElixirProcessor::slotOwner (index);
-                juce::PopupMenu m;
-                m.addSectionHeader ("Pattern " + juce::String (index + 1) + " trigger key: "
-                                    + juce::String (processor.getTrackNote (owner)));
-                m.addItem (1, "Learn trigger key (play it next)");
-                m.addItem (2, "Reset all trigger keys (60-75)");
-                m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&steps[(size_t) index]),
-                                 [this, owner] (int r)
-                                 {
-                                     if (r == 1) processor.startLearn (owner);
-                                     if (r == 2) processor.resetSlotKeys();
-                                     refresh();
-                                 });
-                break;
-            }
-            seq().selectedSlot = index;
-            markChanged();
-            break;
-        }
-        case LastStep:
-        case LastStepAll:
-            for (int t = 0; t < 7; ++t)
-                if (st.mode == LastStepAll || t == st.voice)
-                    pattern().length[t] = (uint8_t) (step + 1);
-            markChanged();
-            break;
-        case Step:
-            st.step = step;
-            break;
-        default:
-        {
-            if (copyStage == 1) { copySource = step; copyStage = 2; break; }
-            if (copyStage == 2)
-            {
-                auto& p = pattern();
-                p.velocity[st.voice][step] = p.velocity[st.voice][copySource].load();
-                p.probability[st.voice][step] = p.probability[st.voice][copySource].load();
-                copyStage = 0;
-                flash = "COPIED STEP " + juce::String (copySource + 1) + " > " + juce::String (step + 1);
-                messageTimer = 45;
-                markChanged();
-                break;
-            }
-            if (mods.isPopupMenu())
-            {
-                // right-click: edit this step (STEP mode), like pressing VOICE twice and picking it
-                st.mode = Step;
-                st.step = step;
-                st.cursor = 0;
-                st.half = 0;
-                break;
-            }
-            auto& cell = pattern().velocity[st.voice][step];
-            cell = cell.load() > 0 ? 0 : elixir::kVelocityOn;
-            markChanged();
-            break;
-        }
+        // PATTERN mode right-click: the slot's trigger key
+        const int owner = ElixirProcessor::slotOwner (index);
+        juce::PopupMenu m;
+        m.addSectionHeader ("Pattern " + juce::String (index + 1) + " trigger key: "
+                            + juce::String (processor.getTrackNote (owner)));
+        m.addItem (1, "Learn trigger key (play it next)");
+        m.addItem (2, "Reset all trigger keys (60-75)");
+        m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&steps[(size_t) index]),
+                         [this, owner] (int r)
+                         {
+                             if (r == 1) processor.startLearn (owner);
+                             if (r == 2) processor.resetSlotKeys();
+                             refresh();
+                         });
     }
     refresh();
-}
-
-void PanelView::stepReleased (int) {}
-
-void PanelView::barPressed (int bar)
-{
-    st.bar = bar;
-    refresh();
-}
-
-void PanelView::shiftPressed()
-{
-    shiftOn = ! shiftOn;
-    refresh();
-}
-
-void PanelView::copyPressed()
-{
-    if (shiftOn)
-    {
-        shiftOn = false;
-        st.mode = Clear;
-        clearTarget = 0;
-    }
-    else if (st.mode == Clear)
-        executeClear();
-    else
-    {
-        copyStage = copyStage == 0 ? 1 : 0;
-        copySource = -1;
-    }
-    refresh();
-}
-
-void PanelView::executeClear()
-{
-    auto& p = pattern();
-    if (clearTarget == 0)
-    {
-        for (int s = 0; s < elixir::kSeqSteps; ++s)
-        {
-            p.velocity[st.voice][s] = 0;
-            p.probability[st.voice][s] = 100;
-        }
-        flash = juce::String ("CLEARED TRACK ") + kVoiceShort[st.voice];
-    }
-    else
-    {
-        p.clear();
-        flash = "CLEARED PATTERN " + juce::String (activeSlot() + 1);
-    }
-    messageTimer = 45;
-    st.mode = Voice;
-    markChanged();
-}
-
-bool PanelView::lfoUnrouted() const
-{
-    const int voice = st.voice >= 6 ? 5 : st.voice;   // CH and OH share the hihat's LFO
-    const auto it = model.paramByPar.find (elixir::fwp::PAR_TARGET_LFO1 + voice);
-    return it != model.paramByPar.end() && juce::roundToInt (it->second->convertFrom0to1 (it->second->getValue())) == 0;
-}
-
-bool PanelView::veloUnrouted() const
-{
-    const int voice = st.voice >= 6 ? 5 : st.voice;
-    const auto it = model.paramByPar.find (elixir::fwp::PAR_VEL_DEST_1 + voice);
-    return it != model.paramByPar.end() && juce::roundToInt (it->second->convertFrom0to1 (it->second->getValue())) == 0;
-}
-
-void PanelView::hintIfUnrouted (int slot)
-{
-    if (st.mode != Voice)
-        return;
-    const auto& e = PanelModel::menuEntry (st.voice, st.page, slot);
-    using namespace elixir::fwp;
-    const int voice = st.voice >= 6 ? 5 : st.voice;
-    const bool lfoKnob = st.page == 6 && (e.par == PAR_FREQ_LFO1 + voice || e.par == PAR_AMOUNT_LFO1 + voice
-                                          || e.par == PAR_WAVE_LFO1 + voice || e.par == PAR_SYNC_LFO1 + voice);
-    const bool veloKnob = e.par == PAR_VELO_MOD_AMT_1 + voice;
-    if (lfoKnob && lfoUnrouted())
-        flash = "This LFO has no destination yet.\nPress LFO again (page 2/2), then set\nVOI (voice) and DST (parameter).";
-    else if (veloKnob && veloUnrouted())
-        flash = "Velocity has no destination yet:\nset DST (to the left) first.";
-    else
-        return;
-    messageTimer = 120;   // 4 seconds
-}
-
-void PanelView::showNotYet (const juce::String& what)
-{
-    notYetText = what;
-    st.mode = NotYet;
 }
 
 // ---- drawing ------------------------------------------------------------------------------------
@@ -553,8 +191,8 @@ void PanelView::timerCallback()
         blinkCounter = 0;
         blink = ! blink;
     }
-    if (messageTimer > 0 && --messageTimer == 0)
-        flash.clear();
+    if (model.messageTimer > 0 && --model.messageTimer == 0)
+        model.flash.clear();
     {
         auto& learn = processor.midiLearn();
         const bool show = learn.isLearnMode() || learn.getArmed().isNotEmpty();
@@ -613,7 +251,7 @@ void PanelView::updateDisplay()
             c.titleLeft = kVoiceLong[st.voice];
             c.titleRight = juce::String (kPageNames[st.page]) + (pageHasSecondHalf (st.page) ? (st.half == 0 ? " 1/2" : " 2/2") : "");
             fillColumns();
-            if (st.page == 6 && lfoUnrouted())
+            if (st.page == 6 && model.lfoUnrouted())
                 c.titleRight = juce::String ("LFO ") + (st.half == 0 ? "1/2" : "2/2") + juce::String::fromUTF8 (" \xc2\xb7 NO DST");
             if (st.edit && targets[(size_t) st.cursor].kind != Target::None)
                 c.titleRight = targets[(size_t) st.cursor].longName.toUpperCase();
@@ -660,8 +298,8 @@ void PanelView::updateDisplay()
         }
         case Clear:
             c.titleLeft = "CLEAR";
-            c.titleRight = clearTarget == 0 ? "TRACK" : "PATTERN";
-            c.message = (clearTarget == 0 ? juce::String ("Track ") + kVoiceShort[st.voice] + " of pattern "
+            c.titleRight = model.clearTarget == 0 ? "TRACK" : "PATTERN";
+            c.message = (model.clearTarget == 0 ? juce::String ("Track ") + kVoiceShort[st.voice] + " of pattern "
                                           : juce::String ("All of pattern ")) + juce::String (slot + 1)
                         + "\nTurn encoder to choose. Click encoder or\nCOPY/CLEAR to confirm, any mode button to cancel.";
             break;
@@ -672,7 +310,7 @@ void PanelView::updateDisplay()
             break;
         case NotYet:
             c.titleLeft = "SHIFT";
-            c.message = notYetText;
+            c.message = model.notYetText;
             break;
         default: break;
     }
@@ -682,14 +320,14 @@ void PanelView::updateDisplay()
         c.message = "MIDI LEARN: move a control on your\ncontroller for " + learn.describe (learn.getArmed())
                     + (learn.isLearnMode() ? "\n(click MIDI LEARN when done)" : "");
     else if (learn.isLearnMode())
-        c.message = "MIDI LEARN: click a knob or fader,\nthen move a control on your controller.\nRight-click a control to clear its link.";
+        c.message = "MIDI LEARN: click a knob, fader or button,\nthen move or press a control on your\ncontroller. Right-click to clear a link.";
 
-    if (copyStage == 1)
+    if (model.copyStage == 1)
         c.message = "COPY: press the source\n(a voice, a step, or a pattern\nin PATTERN mode). COPY cancels.";
-    else if (copyStage == 2)
+    else if (model.copyStage == 2)
         c.message = "COPY: now press the target.";
-    if (flash.isNotEmpty())
-        c.message = flash;
+    if (model.flash.isNotEmpty())
+        c.message = model.flash;
 
     const bool labelsChanged = c.labels != display.content.labels;
     display.content = c;
@@ -739,18 +377,18 @@ void PanelView::updateLights()
     {
         auto& b = voices[(size_t) v];
         const bool muted = model.muteParams[(size_t) v] != nullptr && model.muteParams[(size_t) v]->getValue() > 0.5f;
-        if (st.mode == Perf || shiftOn)
+        if (st.mode == Perf || model.shiftOn)
             b.setLight (muted ? L::Off : L::On);          // mute view: lit = playing
         else
             b.setLight (v == st.voice ? L::On : (muted ? L::Off : L::Off));
-        b.litColour = (st.mode == Perf || shiftOn) ? theme::play : theme::accent;
-        b.litRing = (st.mode == Perf || shiftOn) ? theme::playRing : theme::accentRing;
+        b.litColour = (st.mode == Perf || model.shiftOn) ? theme::play : theme::accent;
+        b.litRing = (st.mode == Perf || model.shiftOn) ? theme::playRing : theme::accentRing;
         b.setTooltip (muted ? "Muted (PERF mode or SHIFT + voice to unmute)" : juce::String());
     }
 
-    shift.setLight (shiftOn ? L::On : L::Off);
+    shift.setLight (model.shiftOn ? L::On : L::Off);
     shift.litColour = theme::accent;
-    copy.setLight (copyStage > 0 || st.mode == Clear ? L::Blink : L::Off);
+    copy.setLight (model.copyStage > 0 || st.mode == Clear ? L::Blink : L::Off);
     copy.setBlinkPhase (blink);
     rec.setLight (processor.recEnabled.load() ? L::On : L::Off);
     const bool running = seq().uiPlayingSlot.load() >= 0 || processor.uiFreeRunning.load();
@@ -771,7 +409,7 @@ void PanelView::updateLights()
         b.litColour = theme::accent;
         b.litRing = theme::accentRing;
 
-        if (shiftOn)
+        if (model.shiftOn)
         {
             const bool fn = i == 7 || i == 9 || i == 11 || i == 13 || i == 15;
             light = fn ? L::Dim : L::Off;
@@ -781,7 +419,7 @@ void PanelView::updateLights()
             const int sel = seq().selectedSlot.load();
             light = i == sel ? L::On : (seq().patterns[(size_t) i].isEmpty() ? L::Off : L::Dim);
             ring = i == playing;
-            if (copyStage == 2 && i == copySource) light = L::Blink;
+            if (model.copyStage == 2 && i == model.copySource) light = L::Blink;
         }
         else if (st.mode == LastStep || st.mode == LastStepAll)
         {
@@ -797,7 +435,7 @@ void PanelView::updateLights()
             }
             ring = step == playStep || (st.mode == Step && step == st.step);
             if (st.mode == Step && step == st.step && vel == 0) light = L::Dim;
-            if (copyStage == 2 && step == copySource) light = L::Blink;
+            if (model.copyStage == 2 && step == model.copySource) light = L::Blink;
         }
         b.whiteRing = ring;
         b.setLight (light);
@@ -824,14 +462,36 @@ juce::String PanelView::faderTarget (int fader) const
     return "param:" + juce::String (elixir::kFaderIds[fader]);
 }
 
+std::vector<PanelView::Learnable> PanelView::learnables() const
+{
+    std::vector<Learnable> out;
+    for (int i = 0; i < 4; ++i)
+        out.push_back ({ knobs[(size_t) i].getBounds().toFloat().expanded (4.0f), true, knobTarget (i) });
+    for (int i = 0; i < 7; ++i)
+        out.push_back ({ faders[(size_t) i].getBounds().toFloat().expanded (4.0f, 2.0f), false, faderTarget (i) });
+    out.push_back ({ encoder.getBounds().toFloat().reduced (8.0f), true, "encoder" });
+
+    auto button = [&out] (const panel::RoundButton& b, const juce::String& id)
+    {
+        out.push_back ({ b.circleBounds().translated ((float) b.getX(), (float) b.getY()).expanded (4.0f), true, "button:" + id });
+    };
+    for (int i = 0; i < 8; ++i)  button (selects[(size_t) i], "select" + juce::String (i));
+    for (int i = 0; i < 4; ++i)  button (modes[(size_t) i], "mode" + juce::String (i));
+    for (int i = 0; i < 7; ++i)  button (voices[(size_t) i], "voice" + juce::String (i));
+    for (int i = 0; i < 16; ++i) button (steps[(size_t) i], "step" + juce::String (i));
+    for (int i = 0; i < 4; ++i)  button (bars[(size_t) i], "bar" + juce::String (i));
+    button (shift, "shift");
+    button (copy, "copy");
+    button (rec, "rec");
+    button (play, "play");
+    return out;
+}
+
 juce::String PanelView::learnTargetAt (juce::Point<int> p) const
 {
-    for (int i = 0; i < 4; ++i)
-        if (knobs[(size_t) i].getBounds().contains (p))
-            return knobTarget (i);
-    for (int i = 0; i < 7; ++i)
-        if (faders[(size_t) i].getBounds().expanded (6, 0).contains (p))
-            return faderTarget (i);
+    for (const auto& l : learnables())
+        if (l.area.contains (p.toFloat()))
+            return l.target;
     return {};
 }
 
@@ -848,9 +508,10 @@ void PanelView::LearnOverlay::mouseDown (const juce::MouseEvent& e)
     if (e.mods.isPopupMenu())
     {
         for (int i = 0; i < 4; ++i)
-            if (target == knobTarget (i)) owner.showKnobMenu (i);
+            if (target == knobTarget (i)) { owner.showKnobMenu (i); return; }
         for (int i = 0; i < 7; ++i)
-            if (target == owner.faderTarget (i)) owner.showFaderMenu (i);
+            if (target == owner.faderTarget (i)) { owner.showFaderMenu (i); return; }
+        owner.showLearnMenu (target);
         return;
     }
     auto& learn = owner.processor.midiLearn();
@@ -925,6 +586,16 @@ void PanelView::LearnOverlay::paint (juce::Graphics& g)
         if (t.isNotEmpty())
             tag (r, t, theme::accent);
     }
+    for (const auto& l : owner.learnables())
+    {
+        if (! l.target.startsWith ("button:") && l.target != "encoder")
+            continue;
+        outline (l.area, true, l.target);
+        if (! mode) continue;
+        const auto t = learn.tagFor (l.target);
+        if (t.isNotEmpty())
+            tag (l.area, t, theme::accent);
+    }
 }
 
 void PanelView::showKnobMenu (int knob)
@@ -962,6 +633,31 @@ void PanelView::showKnobMenu (int knob)
                          if (r == 4) l.clear (paramId);
                          refresh();
                      });
+}
+
+void PanelView::showLearnMenu (const juce::String& target)
+{
+    auto& learn = processor.midiLearn();
+    const auto t = learn.tagFor (target);
+    juce::PopupMenu m;
+    m.addSectionHeader (learn.describe (target));
+    m.addItem (1, "MIDI Learn");
+    if (target == "encoder")
+        m.addItem (3, "MIDI Learn the encoder's press (a button)");
+    if (t.isNotEmpty())
+        m.addItem (2, "Clear link (" + t + ")");
+    const auto pressTag = learn.tagFor ("button:encoderclick");
+    if (target == "encoder" && pressTag.isNotEmpty())
+        m.addItem (4, "Clear encoder press link (" + pressTag + ")");
+    m.showMenuAsync (juce::PopupMenu::Options().withMousePosition(), [this, target] (int r)
+    {
+        auto& l = processor.midiLearn();
+        if (r == 1) l.arm (target);
+        if (r == 2) l.clear (target);
+        if (r == 3) l.arm ("button:encoderclick");
+        if (r == 4) l.clear ("button:encoderclick");
+        refresh();
+    });
 }
 
 void PanelView::showFaderMenu (int fader)

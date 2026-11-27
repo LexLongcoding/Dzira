@@ -180,7 +180,12 @@ Elixir/
   - LFO checked end to end (owner thought it did nothing): `elixir_lfotest` sets D1's LFO via PanelModel
     and measures pitch movement - works. Cause: init kit has LFO DST = Off and FRQ = 0 (hardware default).
     PANEL now shows "LFO x/2 · NO DST" and a 4 s hint when FRQ/SNC/MOD/WAV (or velocity AMT with DST Off)
-    is turned. Owner has no controller buttons, so button/step MIDI Learn is not a priority.
+    is turned.
+  - Button MIDI Learn (Nov 26 2026; owner has no buttons to test, relies on `elixir_learntest`, 13 checks):
+    "button:select0-7|mode0-3|voice0-6|step0-15|bar0-3|shift|copy|rec|play|encoderclick" (press = CC
+    rising past 64) and "encoder" (endless +n/-n or absolute delta). Button/encoder logic moved from
+    PanelView into PanelModel so MIDI works with the window closed. Learn mode outlines every control.
+- [x] Milestone 6 done (Nov 26 2026).
   - MIDI Learn (`plugin/MidiLearn`): targets "knob1-4" (follow the display, RELATIVE like the LXR's pots
     via `PanelModel::knobTarget`; CC 0/127 = end stops) and "param:<id>" (absolute; faders, or a knob
     locked to one parameter via right-click). One CC per control (re-learn moves it). CCs: audio thread

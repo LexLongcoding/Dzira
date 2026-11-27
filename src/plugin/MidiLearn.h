@@ -2,6 +2,9 @@
 //  - "knob1".."knob4": the CC works like the LXR's own pots. It controls whatever the display shows
 //    and moves it relatively (by how far you turn), so nothing jumps when you change page.
 //  - "param:<id>": the CC sets one parameter directly (faders, or a knob locked to one parameter).
+//  - "button:<id>": a press (CC going up past 64) presses that PANEL button: select0-7, mode0-3,
+//    voice0-6, step0-15, bar0-3, shift, copy, rec, play, encoderclick.
+//  - "encoder": turns the ENCODER (endless encoders sending +n / -n, or an ordinary knob).
 // CCs arrive on the audio thread and go through a lock-free queue; they are applied on the message
 // thread, so the host records them as automation and they work with the plugin window closed.
 // Links are saved with the project and can be saved as the default for new instances.
@@ -52,6 +55,7 @@ public:
 private:
     void timerCallback() override;
     void handle (int channel, int cc, int value);
+    void pressButton (const juce::String& id);
     void changed();
 
     ElixirProcessor& processor;
