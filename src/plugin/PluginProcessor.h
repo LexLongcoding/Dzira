@@ -66,6 +66,10 @@ public:
     /** Tell the host the project changed (pattern edits and note maps aren't DAW parameters). */
     void markStateChanged();
 
+    /** PLAY button: run the sequencer on Elixir's own clock while the DAW is stopped. */
+    std::atomic<bool> playRequested { false };
+    std::atomic<bool> uiFreeRunning { false };   // true while that clock is running
+
     juce::AudioProcessorValueTreeState parameters;
     elixir::Sequencer sequencer;
 
@@ -85,6 +89,9 @@ private:
     std::array<int8_t, 128> noteHolds {};   // audio thread: slot each held note started (-1 none)
     double currentRate = 44100.0;
     bool wasTransportPlaying = false;
+    bool freeRunning = false;
+    double freePpq = 0.0;
+    double hostBpm = 120.0;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (ElixirProcessor)
 };

@@ -110,10 +110,10 @@ void ElixirProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Midi
     {
         if (auto pos = host->getPosition())
         {
-            if (auto bpm = pos->getBpm())
+            if (auto bpm = pos->getBpm(); bpm && *bpm > 0.0)
             {
                 adapter.engine.setBpm ((float) *bpm);
-                transport.ppqPerSample = *bpm / 60.0 / currentRate;
+                hostBpm = *bpm;
             }
             transport.playing = pos->getIsPlaying();
             if (auto ppq = pos->getPpqPosition())
@@ -128,6 +128,43 @@ void ElixirProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Midi
             }
         }
     }
+
+    transport.ppqPerSample = hostBpm / 60.0 / currentRate;   // 120 BPM until a host says otherwise
+
+    // DAW start or stop takes over from the PLAY button; stopping also ends pattern play
+    const bool hostPlaying = transport.playing;
+    if (hostPlaying != wasTransportPlaying)
+    {
+        if (! hostPlaying)
+        {
+            sequencer.allKeysUp();
+            noteHolds.fill (-1);
+        }
+        playRequested = false;
+    }
+    wasTransportPlaying = hostPlaying;
+
+    // DAW stopped: run on Elixir's own clock while PLAY is on or a trigger key is held,
+    // starting from step 1 each time it starts
+    bool freeRun = false;
+    if (! hostPlaying)
+    {
+        const bool play = playRequested.load();
+        if (play || sequencer.hasHeldKeys())
+        {
+            if (! freeRunning)
+                freePpq = 0.0;
+            freeRun = true;
+            transport.playing = true;
+            transport.ppq = freePpq;
+            transport.looping = false;
+            transport.freeRunning = true;
+            transport.playSelected = play;
+            freePpq += numSamples * transport.ppqPerSample;
+        }
+    }
+    freeRunning = freeRun;
+    uiFreeRunning = freeRun;
 
     applyParameters();
 
@@ -205,9 +242,6 @@ void ElixirProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Midi
     sequencer.run (seqPos, numSamples, fire);
     renderSegment (buffer, pos, numSamples);
 
-    if (wasTransportPlaying && ! transport.playing)
-        noteHolds.fill (-1);   // stopping the DAW released every trigger key (the sequencer did the same)
-    wasTransportPlaying = transport.playing;
 
     const float main = faders[6]->load (std::memory_order_relaxed);
     for (int ch = 0; ch < buffer.getNumChannels(); ++ch)

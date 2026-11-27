@@ -73,6 +73,9 @@ namespace elixir
             double ppq = 0.0;            // quarter notes at the block's first sample
             double ppqPerSample = 0.0;
             bool looping = false;
+            bool freeRunning = false;    // Elixir's own clock (DAW stopped): the selected slot plays
+                                         // only if playSelected, whatever the SOURCE
+            bool playSelected = false;
             double loopStart = 0.0, loopEnd = 0.0;
         };
 
@@ -86,6 +89,8 @@ namespace elixir
         void beginBlock (const Transport& tr, int numSamples, Source src, uint32_t muteMask) noexcept
         {
             source = src;
+            freeRun = tr.freeRunning;
+            freeRunSelected = tr.playSelected;
             mutes = muteMask;
             transport = tr;
             blockSamples = numSamples;
@@ -175,6 +180,8 @@ namespace elixir
             publish();
         }
 
+        bool hasHeldKeys() const noexcept { return numHeld > 0; }
+
         void allKeysUp() noexcept
         {
             numHeld = 0;
@@ -186,7 +193,7 @@ namespace elixir
         {
             if (numHeld > 0)
                 return held[numHeld - 1];
-            if (source != SourceMidi)
+            if (freeRun ? freeRunSelected : source != SourceMidi)
                 return selectedSlot.load (std::memory_order_relaxed);
             return -1;
         }
@@ -321,6 +328,7 @@ namespace elixir
         }
 
         Source source = SourceBoth;
+        bool freeRun = false, freeRunSelected = false;
         uint32_t mutes = 0;
         Transport transport;
         int blockSamples = 0;

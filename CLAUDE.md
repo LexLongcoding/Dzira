@@ -163,8 +163,10 @@ Elixir/
   - State: `Sequencer` child (selected slot, non-empty patterns as hex), NoteMap gained `s1..s16`.
   - Temporary UI `ui/SequencerPanel` (slot buttons with key + right-click Learn/Set/Reset/Copy, swing,
     CLEAR x2, BAR 1-4, grid with right-click probability). `elixir_seqtest` = 13 timing tests, all pass.
-  - Not ported from firmware: flam, micro-shift, parameter locks, Euclid, songs. Standalone has no
-    transport, so the sequencer only runs in a DAW.
+  - Not ported from firmware: flam, micro-shift, parameter locks, Euclid, songs.
+  - Own clock (owner request, works like YF-21): with the DAW stopped, the PLAY button runs the selected
+    slot (any SOURCE), and holding a trigger key plays that slot; starts at step 1, DAW tempo (120 if
+    none). DAW start/stop turns PLAY off; DAW stop still releases keys. Also works in the Standalone.
 - Firmware: `third_party/lxr02-firmware` = github.com/erica-synths/lxr-desktop-app (submodule).
   License **GPL-3.0-only** plus section 7 terms: no use of "Erica Synths"/"LXR"/"LXR-02" names
   or logos implying affiliation (truthful compatibility statements OK); modified versions must be

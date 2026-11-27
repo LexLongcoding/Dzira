@@ -57,6 +57,7 @@ private:
     std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment> sourceAttachment;
     juce::Slider swing;
     juce::TextButton clear { "CLEAR" };
+    juce::TextButton play { "PLAY" };
     std::array<juce::TextButton, 4> bars;
     std::array<SlotButton, elixir::kPatternSlots> slots;
     std::array<juce::Label, elixir::kSeqTracks> names;

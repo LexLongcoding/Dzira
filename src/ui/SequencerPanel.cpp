@@ -66,6 +66,17 @@ SequencerPanel::SequencerPanel (ElixirProcessor& p) : processor (p), seq (p.sequ
     };
     addAndMakeVisible (swing);
 
+    styleButton (play);
+    play.setTooltip ("Play the selected pattern without starting the DAW (uses the DAW's tempo).\n"
+                     "Holding a trigger key while the DAW is stopped plays that slot too.\n"
+                     "Pressing play or stop in the DAW takes over.");
+    play.onClick = [this]
+    {
+        processor.playRequested = ! processor.playRequested.load();
+        refresh();
+    };
+    addAndMakeVisible (play);
+
     styleButton (clear);
     clear.setTooltip ("Clear the steps, lengths and swing of the pattern shown (click twice)");
     clear.onClick = [this]
@@ -313,6 +324,8 @@ void SequencerPanel::resized()
     top.removeFromLeft (60);
     swing.setBounds (top.removeFromLeft (170));
     clear.setBounds (top.removeFromRight (64).reduced (0, 1));
+    top.removeFromRight (8);
+    play.setBounds (top.removeFromRight (72).reduced (0, 1));
     area.removeFromTop (6);
 
     auto slotRow = area.removeFromTop (24);
@@ -388,6 +401,13 @@ void SequencerPanel::refresh()
     for (int t = 0; t < elixir::kSeqTracks; ++t)
         if (lengths[(size_t) t].getSelectedId() != pat.length[t].load())
             lengths[(size_t) t].setSelectedId (pat.length[t].load(), juce::dontSendNotification);
+
+    const bool running = processor.uiFreeRunning.load();
+    const bool requested = processor.playRequested.load();
+    play.setButtonText (requested ? "STOP" : "PLAY");
+    play.setColour (juce::TextButton::buttonColourId,
+                    running ? kAccent : (requested ? kAccent.withAlpha (0.4f) : kSurface.brighter (0.1f)));
+    play.setColour (juce::TextButton::textColourOffId, running || requested ? kText : kMuted);
 
     clear.setButtonText (clearArmed > 0 ? "SURE?" : "CLEAR");
     clear.setColour (juce::TextButton::buttonColourId, clearArmed > 0 ? juce::Colour (0xffd9534f) : kSurface.brighter (0.1f));
