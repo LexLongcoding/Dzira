@@ -116,7 +116,8 @@ PanelView::PanelView (ElixirProcessor& p) : processor (p), model (p.panelModel()
     for (auto* b : { &shift, &copy, &rec, &play })
         addAndMakeVisible (*b);
 
-    const std::map<int, const char*> alt { { 8, "KIT" }, { 10, "SONG" }, { 12, "CONFIG" }, { 14, "LAST STEP" }, { 16, "PATTERN" } };
+    const std::map<int, const char*> alt { { 8, "KIT" }, { 9, "MORPH" }, { 10, "SONG" }, { 11, "PROJECT" }, { 12, "CONFIG" },
+                                           { 14, "LAST STEP" }, { 15, "FX" }, { 16, "PATTERN" } };
     for (int i = 0; i < 16; ++i)
     {
         auto& b = steps[(size_t) i];
@@ -274,6 +275,16 @@ void PanelView::updateDisplay()
                                         : juce::String ("2/2");
             fillColumns();
             break;
+        case Fx:
+        {
+            const char* names[] = { "FX OFF", "FX DISTORTION", "FX RING MOD", "FX COMPRESSOR", "FX DELAY" };
+            c.titleLeft = names[juce::jlimit (0, 4, model.fxType())];
+            c.titleRight = pageHasSecondHalf (0) ? (st.half == 0 ? "1/2" : "2/2") : "";
+            fillColumns();
+            if (st.edit && targets[(size_t) st.cursor].kind != Target::None)
+                c.titleRight = targets[(size_t) st.cursor].longName.toUpperCase();
+            break;
+        }
         case Config:
             c.titleLeft = "CONFIG";
             c.titleRight = "GLOBAL";
@@ -374,7 +385,7 @@ void PanelView::updateDisplay()
         auto& k = knobs[(size_t) i];
         const bool usable = (hi > lo || t.kind == Target::Tempo) && t.kind != Target::NotAvailable && t.kind != Target::None
                             && (st.mode == Voice || st.mode == Step || st.mode == Perf || st.mode == Config
-                                || st.mode == Load || st.mode == Save);
+                                || st.mode == Load || st.mode == Save || st.mode == Fx);
         if (k.enabled != usable) { k.enabled = usable; k.repaint(); }
         if (usable)
         {
@@ -442,7 +453,7 @@ void PanelView::updateLights()
 
         if (model.shiftOn)
         {
-            const bool fn = i == 7 || i == 9 || i == 11 || i == 13 || i == 15;
+            const bool fn = i == 7 || i == 8 || i == 9 || i == 10 || i == 11 || i == 13 || i == 14 || i == 15;
             light = fn ? L::Dim : L::Off;
         }
         else if (st.mode == Pattern)

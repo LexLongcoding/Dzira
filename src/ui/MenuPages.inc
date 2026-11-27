@@ -77,6 +77,15 @@ const MenuEntry kMenuPages[7][8][8] = {
   },
 };
 
+// FX page (FX_MODE_PAGE): one sub page per FX type: off, distortion, ring mod, compressor, delay
+const MenuEntry kFxPages[5][8] = {
+    { { 234, "typ", "Fx", "Type", 3 }, { 235, "out", "Fx", "AudioOut", 3 }, { 236, "d/w", "Fx", "Dry/Wet", 15 }, { -1, "", "", "", 0 }, { -1, "", "", "", 0 }, { -1, "", "", "", 0 }, { -1, "", "", "", 0 }, { -1, "", "", "", 0 } },
+    { { 234, "typ", "Fx", "Type", 3 }, { 235, "out", "Fx", "AudioOut", 3 }, { 236, "d/w", "Fx", "Dry/Wet", 15 }, { 237, "typ", "Fx", "Type", 3 }, { 238, "drv", "Fx", "Overdriv", 1 }, { 239, "col", "Fx", "Color", 1 }, { 240, "ton", "Fx", "Tone", 1 }, { 241, "vol", "Fx", "Volume", 1 } },
+    { { 234, "typ", "Fx", "Type", 3 }, { 235, "out", "Fx", "AudioOut", 3 }, { 236, "d/w", "Fx", "Dry/Wet", 15 }, { 243, "wav", "Fx", "Waveform", 3 }, { 238, "frq", "Fx", "Frequncy", 1 }, { -1, "", "", "", 0 }, { -1, "", "", "", 0 }, { -1, "", "", "", 0 } },
+    { { 234, "typ", "Fx", "Type", 3 }, { 235, "out", "Fx", "AudioOut", 3 }, { 236, "d/w", "Fx", "Dry/Wet", 15 }, { 242, "rat", "Fx", "Ratio", 3 }, { 238, "atk", "Fx", "Attack", 1 }, { 239, "dec", "Fx", "Decay", 1 }, { 240, "tre", "Fx", "Threshld", 1 }, { 241, "gai", "Fx", "Gain", 1 } },
+    { { 234, "typ", "Fx", "Type", 3 }, { 235, "out", "Fx", "AudioOut", 3 }, { 236, "d/w", "Fx", "Dry/Wet", 15 }, { 245, "typ", "Fx", "Type", 3 }, { 238, "tim", "Fx", "Time", 1 }, { 239, "rng", "Fx", "Range", 1 }, { 240, "ton", "Fx", "Tone", 1 }, { 241, "fbk", "Fx", "Feedback", 1 } },
+};
+
 // firmware display types (enum Datatypes in menu.h)
 constexpr int kDtype0B255 = 0;
 constexpr int kDtype0B127 = 1;

@@ -40,6 +40,7 @@ namespace elixir
             samplesPerTick = fw::kBlockSize;
         }
 
+        fx.prepare (rate.sampleRate);
         for (auto& d : drums) d.prepare (rate);
         snare.prepare (rate);
         cymbal.prepare (rate);
@@ -277,8 +278,20 @@ namespace elixir
             case PAR_OFFSET_LFO4: case PAR_OFFSET_LFO5: case PAR_OFFSET_LFO6:
                 lfo (idx (par, PAR_OFFSET_LFO1)).phaseOffset = toU32 (flt * 0xffffffff); break;
 
-            // targets (PAR_VEL_DEST_x, PAR_TARGET_LFOx) are read from the knobs each tick;
-            // FX parameters arrive with the FX bus (Milestone 7)
+            // --- FX bus (FxBus.c, via ccHandler CC2_FX_*)
+            case PAR_FX_TYPE:       fx.setType (itg); break;
+            case PAR_FX_ROUTING:    fx.setRouting (itg); break;
+            case PAR_FX_DRY_WET:    fx.setDryWet (itg); break;
+            case PAR_FX_DIST_TYPE:  fx.setDistortionType (itg); break;
+            case PAR_FX_P1:         fx.setParameter (0, flt); break;
+            case PAR_FX_P2:         fx.setParameter (1, flt); break;
+            case PAR_FX_P3:         fx.setParameter (2, flt); break;
+            case PAR_FX_P4:         fx.setParameter (3, flt); break;
+            case PAR_FX_RATIO:      fx.setRatio (itg); break;
+            case PAR_FX_WAVE:       fx.setRingWave (itg); break;
+            case PAR_FX_DELAY_TYPE: fx.setDelayType (itg); break;
+
+            // targets (PAR_VEL_DEST_x, PAR_TARGET_LFOx) are read from the knobs each tick
             default:
                 break;
         }
@@ -402,9 +415,26 @@ namespace elixir
         }
     }
 
-    void SoundEngine::render16 (int16_t* left, int16_t* right, int n) noexcept
+    uint8_t SoundEngine::route (uint8_t dest) const noexcept
+    {
+        // mixer_checkOutJackAvailable(): St1 / L1 / R1 always exist (the main output); St2, L2 and R2
+        // only when the second output is enabled, otherwise they fall back like an unplugged jack
+        if (auxAvailable)
+            return dest;
+        switch (dest)
+        {
+            case RouteSt2: return RouteSt1;
+            case RouteL2:  return RouteL1;
+            case RouteR2:  return RouteR1;
+            default:       return dest;
+        }
+    }
+
+    void SoundEngine::render16 (int16_t* dac1, int16_t* dac2, int n) noexcept
     {
         int16_t buf[kMaxTickLength];
+        int16_t aux[2 * kMaxTickLength];
+        int16_t fxBuf[2 * kMaxTickLength];
         int done = 0;
 
         while (done < n)
@@ -413,8 +443,11 @@ namespace elixir
                 startTick();
 
             const int m = std::min (n - done, tickLength - tickPos);
-            std::fill (left + done, left + done + m, (int16_t) 0);
-            std::fill (right + done, right + done + m, (int16_t) 0);
+            int16_t* o1 = dac1 + 2 * done;
+            int16_t* o2 = dac2 != nullptr ? dac2 + 2 * done : aux;
+            std::fill (o1, o1 + 2 * m, (int16_t) 0);
+            std::fill (o2, o2 + 2 * m, (int16_t) 0);
+            std::fill (fxBuf, fxBuf + 2 * m, (int16_t) 0);
 
             for (int v = 0; v < kNumVoices; ++v)
             {
@@ -424,31 +457,75 @@ namespace elixir
                 const float pl = v < 3 ? drums[v].panL : v == 3 ? snare.panL : v == 4 ? cymbal.panL : hihat.panL;
                 const float pr = v < 3 ? drums[v].panR : v == 3 ? snare.panR : v == 4 ? cymbal.panR : hihat.panR;
 
-                // mixer_addDataToOutput(): everything goes to the main output for now
-                for (int i = 0; i < m; ++i)
+                // mixer_addDataToOutput(): panned to a stereo output or the FX bus, unpanned to a mono jack
+                int16_t* stereo = nullptr;
+                int16_t* mono = nullptr;
+                switch (route (audioOut[(size_t) v]))
                 {
-                    left[done + i] = qadd16 (left[done + i], toI16 (buf[i] * pl));
-                    right[done + i] = qadd16 (right[done + i], toI16 (buf[i] * pr));
+                    case RouteSt1: stereo = o1; break;
+                    case RouteSt2: stereo = o2; break;
+                    case RouteFx:  stereo = fxBuf; break;
+                    case RouteL1:  mono = o1; break;
+                    case RouteR1:  mono = o1 + 1; break;
+                    case RouteL2:  mono = o2; break;
+                    case RouteR2:  mono = o2 + 1; break;
+                    default: break;   // out of range: not routed anywhere (as in the firmware)
                 }
+                if (stereo != nullptr)
+                    for (int i = 0; i < m; ++i)
+                    {
+                        stereo[2 * i] = qadd16 (stereo[2 * i], toI16 (buf[i] * pl));
+                        stereo[2 * i + 1] = qadd16 (stereo[2 * i + 1], toI16 (buf[i] * pr));
+                    }
+                else if (mono != nullptr)
+                    for (int i = 0; i < m; ++i)
+                        mono[2 * i] = qadd16 (mono[2 * i], buf[i]);
             }
+
+            fx.process (fxBuf, o1, o2, m, route (fx.getRouting()), rng);
 
             tickPos += m;
             done += m;
         }
     }
 
-    void SoundEngine::render (float* left, float* right, int n) noexcept
+    void SoundEngine::render16 (int16_t* left, int16_t* right, int n, bool) noexcept
     {
-        int16_t l[512], r[512];
+        int16_t inter[2 * 512];
+        const bool aux = auxAvailable;
+        auxAvailable = false;
         for (int pos = 0; pos < n; pos += 512)
         {
             const int m = std::min (512, n - pos);
-            render16 (l, r, m);
+            render16 (inter, nullptr, m);
             for (int i = 0; i < m; ++i)
             {
-                left[pos + i] = l[i] / 32768.f;
-                right[pos + i] = r[i] / 32768.f;
+                left[pos + i] = inter[2 * i];
+                right[pos + i] = inter[2 * i + 1];
             }
+        }
+        auxAvailable = aux;
+    }
+
+    void SoundEngine::render (float* left, float* right, float* left2, float* right2, int n) noexcept
+    {
+        int16_t d1[2 * 512], d2[2 * 512];
+        auxAvailable = left2 != nullptr && right2 != nullptr;
+        for (int pos = 0; pos < n; pos += 512)
+        {
+            const int m = std::min (512, n - pos);
+            render16 (d1, auxAvailable ? d2 : nullptr, m);
+            for (int i = 0; i < m; ++i)
+            {
+                left[pos + i] = d1[2 * i] / 32768.f;
+                right[pos + i] = d1[2 * i + 1] / 32768.f;
+            }
+            if (auxAvailable)
+                for (int i = 0; i < m; ++i)
+                {
+                    left2[pos + i] = d2[2 * i] / 32768.f;
+                    right2[pos + i] = d2[2 * i + 1] / 32768.f;
+                }
         }
     }
 }

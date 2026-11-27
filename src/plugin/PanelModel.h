@@ -32,7 +32,7 @@ struct PanelState
 
 struct PanelModes
 {
-    enum Mode { Voice, Step, Perf, Load, Save, Pattern, LastStep, LastStepAll, Config, Clear, NotYet };
+    enum Mode { Voice, Step, Perf, Load, Save, Pattern, LastStep, LastStepAll, Config, Clear, NotYet, Fx };
 
     /** What a knob / cursor slot controls. */
     struct Target
@@ -55,6 +55,8 @@ public:
     PanelModel (ElixirProcessor&, PanelState&);
 
     static const MenuEntry& menuEntry (int voice, int page, int slot);
+    static const MenuEntry& fxEntry (int fxType, int slot);
+    int fxType() const;           // current FX type (0 off .. 4 delay)
 
     std::array<Target, 8> currentTargets() const;
     Target targetFor (const MenuEntry&) const;

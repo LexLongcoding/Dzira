@@ -66,6 +66,8 @@ namespace elixir
 
         ringL.assign (kRing, 0.f);
         ringR.assign (kRing, 0.f);
+        ring2L.assign (kRing, 0.f);
+        ring2R.assign (kRing, 0.f);
     }
 
     void RateAdapter::generateUpTo (int64_t count) noexcept
@@ -74,7 +76,10 @@ namespace elixir
         {
             const int pos = (int) (inCount & (kRing - 1));
             const int n = (int) std::min<int64_t> ({ count - inCount, kRing - pos, 512 });
-            engine.render (ringL.data() + pos, ringR.data() + pos, n);
+            if (auxOn)
+                engine.render (ringL.data() + pos, ringR.data() + pos, ring2L.data() + pos, ring2R.data() + pos, n);
+            else
+                engine.render (ringL.data() + pos, ringR.data() + pos, n);
             inCount += n;
         }
     }
@@ -90,11 +95,12 @@ namespace elixir
         engine.trigger (track, velocity);
     }
 
-    void RateAdapter::render (float* left, float* right, int n) noexcept
+    void RateAdapter::render (float* left, float* right, float* left2, float* right2, int n) noexcept
     {
+        auxOn = left2 != nullptr && right2 != nullptr;
         if (! resampling)
         {
-            engine.render (left, right, n);
+            engine.render (left, right, left2, right2, n);
             outCount += n;
             return;
         }
@@ -103,9 +109,10 @@ namespace elixir
         constexpr int kChunk = 1024;
         while (n > kChunk)
         {
-            render (left, right, kChunk);
+            render (left, right, left2, right2, kChunk);
             left += kChunk;
             right += kChunk;
+            if (auxOn) { left2 += kChunk; right2 += kChunk; }
             n -= kChunk;
         }
 
@@ -121,7 +128,7 @@ namespace elixir
             const int p = (int) phasePos;
             const float mix = (float) (phasePos - p);
 
-            float l = 0.f, r = 0.f;
+            float l = 0.f, r = 0.f, l2 = 0.f, r2 = 0.f;
             for (int k = 0; k < 2 * kHalfTaps; ++k)
             {
                 const int64_t idx = i0 + k - kHalfTaps + 1;
@@ -131,9 +138,19 @@ namespace elixir
                 const auto ri = (size_t) (idx & (kRing - 1));
                 l += c * ringL[ri];
                 r += c * ringR[ri];
+                if (auxOn)
+                {
+                    l2 += c * ring2L[ri];
+                    r2 += c * ring2R[ri];
+                }
             }
             left[j] = l;
             right[j] = r;
+            if (auxOn)
+            {
+                left2[j] = l2;
+                right2[j] = r2;
+            }
         }
         outCount += n;
     }

@@ -8,6 +8,7 @@
 #include "engine/FirmwareParams.h"
 #include "engine/Lfo.h"
 #include "engine/OtherVoices.h"
+#include "engine/FxBus.h"
 
 #include <array>
 
@@ -39,11 +40,17 @@ namespace elixir
         /** Trigger a track. Ends the current tick early so the hit lands on this exact sample. */
         void trigger (int track, uint8_t velocity) noexcept;
 
-        /** Render n stereo samples as -1..1 floats (main output). */
-        void render (float* left, float* right, int n) noexcept;
+        /** Render n stereo samples as -1..1 floats: the main output ("St1"), and optionally the second
+            stereo output ("St2"; null if the host hasn't enabled it, then St2 / L2 / R2 fall back to
+            the main output like the hardware does when nothing is plugged into those jacks). */
+        void render (float* left, float* right, int n) noexcept { render (left, right, nullptr, nullptr, n); }
+        void render (float* left, float* right, float* left2, float* right2, int n) noexcept;
 
-        /** Render the firmware's 16-bit stereo output (used by the comparison tool). */
-        void render16 (int16_t* left, int16_t* right, int n) noexcept;
+        /** Render the firmware's 16-bit outputs, interleaved stereo (dac2 may be null). */
+        void render16 (int16_t* dac1, int16_t* dac2, int n) noexcept;
+
+        /** Render the main output only, as two 16-bit channels (used by the comparison tool). */
+        void render16 (int16_t* left, int16_t* right, int n, bool) noexcept;
 
         /** Per-voice VOLUME faders on the panel (0-1). */
         void setFader (int voice, float v) noexcept;
@@ -70,7 +77,10 @@ namespace elixir
         std::array<float, kNumVoices + 1> decimationRate {};   // [6] = all voices
         std::array<float, kNumVoices> decimationCount {};
         std::array<int16_t, kNumVoices> heldSample {};
-        std::array<uint8_t, kNumVoices> audioOut {};           // routing, for multi-out later
+        std::array<uint8_t, kNumVoices> audioOut {};           // PAR_AUDIO_OUTx: St1 St2 L1 R1 L2 R2 FX
+        FxBus fx;
+        bool auxAvailable = false;                              // second stereo output enabled
+        uint8_t route (uint8_t dest) const noexcept;            // mixer_checkOutJackAvailable()
 
         fw::Rng rng;
         RateInfo rate;

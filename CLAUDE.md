@@ -219,6 +219,19 @@ Elixir/
   - Morph (LXR X-fade): param `morph` 0-255 (PERF XFD), morph kit loaded via LOAD > morph (or "THIS KIT");
     firmware interpolate() per parameter in applyParameters, except mod targets and audio outs.
     State child `Kit` (name, extras, morph kit). `elixir_kittest` = 9 checks, all pass.
+  - FX bus ported (`engine/FxBus`, from FxBus.c + FX/*.c): distortion (tube/fold/clip "RAT"), ring mod,
+    compressor, delay (normal/ping-pong); the firmware has USE_REVERB 0, so no reverb. Delay line in
+    __fp16 bit patterns (exact half conversion, checked vs GCC _Float16 on 20M values). FX params are
+    kit params (234-245): `fx_type, fx_routing, fx_drywet (0-100), fx_dist_type, fx_p1-4, fx_ratio,
+    fx_wave, fx_delay_type`. PANEL: SHIFT+15 FX (pages from the firmware's FX_MODE_PAGE via extract_menu).
+    Firmware reference: `tools/reference/build_fx.sh` + `fx_reference.c` vs `elixir_fxrender`,
+    `compare_fx.py`: 20/20 match, 15 bit-identical, delays within +/-6 of 32768 (-112..-130 dB; cause not
+    found, not fma: `fw::fmaExact` added anyway, voices still 39/39).
+  - Routing: per-voice `<v>_mix_out` (St1 St2 L1 R1 L2 R2 FX) like the LXR. Plugin has a second stereo
+    bus "Out 2" (= St2, off by default). With it off, St2/L2/R2 fall back to St1/L1/R1 like an unplugged
+    jack (FX routing too, a small deviation: the firmware drops it). MAIN fader scales both outputs.
+  - SHIFT map now as the firmware's SeqButtonFunctions: 8 KIT, 9 MORPH, 10 SONG (not yet), 11 PROJECT
+    (setups list), 12 CONFIG, 13 RELOAD (not mapped), 14 LAST STEP, 15 FX, 16 PATTERN.
 - Firmware: `third_party/lxr02-firmware` = github.com/erica-synths/lxr-desktop-app (submodule).
   License **GPL-3.0-only** plus section 7 terms: no use of "Erica Synths"/"LXR"/"LXR-02" names
   or logos implying affiliation (truthful compatibility statements OK); modified versions must be

@@ -17,7 +17,9 @@ namespace elixir
         /** Trigger a track at the current output position (sample-accurate in both modes). */
         void trigger (int track, uint8_t velocity) noexcept;
 
-        void render (float* left, float* right, int n) noexcept;
+        void render (float* left, float* right, int n) noexcept { render (left, right, nullptr, nullptr, n); }
+        /** left2 / right2: the second stereo output, or null when the host hasn't enabled it. */
+        void render (float* left, float* right, float* left2, float* right2, int n) noexcept;
 
         /** Latency added by the resampler, in host samples (0 when running natively). */
         int getLatencySamples() const noexcept { return latency; }
@@ -39,6 +41,7 @@ namespace elixir
         int64_t outCount = 0;           // host samples produced
         int64_t inCount = 0;            // engine samples generated
         std::vector<float> table;       // (kPhases + 1) x (2 * kHalfTaps)
-        std::vector<float> ringL, ringR;
+        std::vector<float> ringL, ringR, ring2L, ring2R;
+        bool auxOn = false;
     };
 }

@@ -16,6 +16,15 @@ namespace elixir
         const juce::StringArray kLfoSync { "Free", "4/1", "2/1", "1/1", "1/2", "1/3", "1/4", "1/6", "1/8", "1/12", "1/16", "1/32" };
         const juce::StringArray kRetrigger { "Off", "D1", "D2", "D3", "SN", "CY", "HH" };
         const juce::StringArray kFmMode { "FM", "Mix" };
+        // audio routing (outputNames): St1 = main output, St2 = second output ("Out 2" in the DAW)
+        const juce::StringArray kOutputs { "St1 (main)", "St2 (out 2)", "L1 (main L)", "R1 (main R)",
+                                           "L2 (out 2 L)", "R2 (out 2 R)", "FX bus" };
+        const juce::StringArray kFxOutputs { "St1 (main)", "St2 (out 2)", "L1 (main L)", "R1 (main R)",
+                                             "L2 (out 2 L)", "R2 (out 2 R)" };
+        const juce::StringArray kFxTypes { "Off", "Distortion", "Ring Mod", "Compressor", "Delay" };
+        const juce::StringArray kDistTypes { "Tube", "Fold", "Clip" };
+        const juce::StringArray kRatios { "1:1", "2:1", "3:1", "4:1", "6:1", "8:1" };
+        const juce::StringArray kDelayTypes { "Delay", "Ping-pong" };
 
         /** Names of the LFO / velocity targets, made unique (the firmware reuses "Waveform"). */
         juce::StringArray targetNames()
@@ -41,14 +50,15 @@ namespace elixir
             juce::String id, name;   // voice prefixes, e.g. "sn" / "SN"
 
             void add (uint16_t par, const char* suffix, const char* label, ParamSpec::Kind kind = ParamSpec::Int,
-                      const juce::StringArray& choices = {}, int overrideDefault = -1)
+                      const juce::StringArray& choices = {}, int overrideDefault = -1, int maxValue = 127)
             {
                 int def = overrideDefault >= 0 ? overrideDefault : kInitKit[par];
                 if (kind == ParamSpec::Choice)
                     def = juce::jlimit (0, choices.size() - 1, def);
                 else if (kind == ParamSpec::Toggle)
                     def = def != 0 ? 1 : 0;
-                out.push_back ({ par, id + "_" + suffix, name + " " + label, kind, def, choices });
+                out.push_back ({ par, id + "_" + suffix, name + " " + label, kind,
+                                 kind == ParamSpec::Int ? juce::jlimit (0, maxValue, def) : def, choices, maxValue });
             }
 
             void click (uint16_t wave, uint16_t vol, uint16_t freq)
@@ -91,6 +101,7 @@ namespace elixir
                 add (pan, "mix_pan", "Pan");
                 add ((uint16_t) (PAR_VOICE_DECIMATION1 + v), "mix_srr", "Sample Rate");
                 add (drive, "mix_drive", "Drive");
+                add ((uint16_t) (PAR_AUDIO_OUT1 + v), "mix_out", "Output", ParamSpec::Choice, kOutputs);
             }
         };
 
@@ -193,6 +204,20 @@ namespace elixir
             // --- global
             Builder g { s, "glob", "All" };
             g.add (PAR_VOICE_DECIMATION_ALL, "srr", "Sample Rate");
+
+            // --- FX bus (SHIFT + step 15 on the PANEL); P1-P4 mean different things per effect
+            Builder f { s, "fx", "FX" };
+            f.add (PAR_FX_TYPE, "type", "Type", K::Choice, kFxTypes);
+            f.add (PAR_FX_ROUTING, "routing", "Output", K::Choice, kFxOutputs);
+            f.add (PAR_FX_DRY_WET, "drywet", "Dry/Wet", K::Int, {}, -1, 100);
+            f.add (PAR_FX_DIST_TYPE, "dist_type", "Distortion Type", K::Choice, kDistTypes);
+            f.add (PAR_FX_P1, "p1", "P1");
+            f.add (PAR_FX_P2, "p2", "P2");
+            f.add (PAR_FX_P3, "p3", "P3");
+            f.add (PAR_FX_P4, "p4", "P4");
+            f.add (PAR_FX_RATIO, "ratio", "Comp Ratio", K::Choice, kRatios);
+            f.add (PAR_FX_WAVE, "wave", "Ring Wave", K::Choice, kWaves);
+            f.add (PAR_FX_DELAY_TYPE, "delay_type", "Delay Type", K::Choice, kDelayTypes);
             return s;
         }
     }
@@ -224,7 +249,7 @@ namespace elixir
             switch (s.kind)
             {
                 case ParamSpec::Int:
-                    layout.add (std::make_unique<juce::AudioParameterInt> (pid, s.name, 0, 127, s.defaultValue));
+                    layout.add (std::make_unique<juce::AudioParameterInt> (pid, s.name, 0, s.maxValue, s.defaultValue));
                     break;
                 case ParamSpec::Choice:
                     layout.add (std::make_unique<juce::AudioParameterChoice> (pid, s.name, s.choices, s.defaultValue));

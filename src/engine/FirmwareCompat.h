@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <cstring>
 
 namespace elixir::fw
 {
@@ -71,6 +72,27 @@ namespace elixir::fw
         return n;
     }
 
+    /** fmaf (a * b + c, rounded once) done exactly. The ARM chip has a fused multiply-add and GCC's
+        fmaf is correctly rounded; Microsoft's runtime may round twice, which differs by one step now
+        and then. a * b is exact in double; the sum's rounding error is recovered (TwoSum) to settle
+        halfway cases correctly. */
+    inline float fmaExact (float a, float b, float c) noexcept
+    {
+        const double p = (double) a * (double) b;
+        double s = p + (double) c;
+        const double bb = s - p;
+        const double e = (p - (s - bb)) + ((double) c - bb);
+        uint64_t bits;
+        std::memcpy (&bits, &s, 8);
+        // exactly halfway between two floats (29 dropped bits = 1000...0) but not really: nudge
+        if (e != 0.0 && (bits & 0x1fffffffull) == 0x10000000ull)
+        {
+            bits += ((e > 0.0) == (s > 0.0)) ? 1 : (uint64_t) -1;
+            std::memcpy (&s, &bits, 8);
+        }
+        return (float) s;
+    }
+
     /** One-pole smoother from 1PoleLp.c. calcOnePole() takes a double and uses fmaf. */
     struct OnePole
     {
@@ -79,7 +101,7 @@ namespace elixir::fw
 
         float process (double input) noexcept
         {
-            b = std::fma (r, (float) (input - b), b);
+            b = fmaExact (r, (float) (input - b), b);
             return b;
         }
     };

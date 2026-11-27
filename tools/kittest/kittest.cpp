@@ -137,6 +137,68 @@ int main()
         check (q3->hasMorph(), "morph kit is saved with the project");
     }
 
+    // 9: FX bus end to end: D1 routed to the FX bus with a delay leaves echoes after the kick
+    {
+        auto tailEnergy = [] (ElixirProcessor& q, int blocks, int fromBlock, juce::AudioBuffer<float>* aux = nullptr)
+        {
+            double e = 0.0, eAux = 0.0;
+            for (int b = 0; b < blocks; ++b)
+            {
+                const int ch = q.getTotalNumOutputChannels();
+                juce::AudioBuffer<float> buffer (ch, 512);
+                buffer.clear();
+                juce::MidiBuffer midi;
+                if (b == 0) midi.addEvent (juce::MidiMessage::noteOn (10, 36, (juce::uint8) 127), 0);
+                q.processBlock (buffer, midi);
+                if (b >= fromBlock)
+                    for (int i = 0; i < 512; ++i)
+                    {
+                        e += buffer.getSample (0, i) * (double) buffer.getSample (0, i);
+                        if (ch >= 4) eAux += buffer.getSample (2, i) * (double) buffer.getSample (2, i);
+                    }
+            }
+            if (aux != nullptr) aux->setSample (0, 0, (float) eAux);
+            return e;
+        };
+
+        auto dry = std::make_unique<ElixirProcessor>();
+        dry->prepareToPlay (44100.0, 512);
+        set (*dry, "d1_aeg_decay", 20.0f);
+        const double dryTail = tailEnergy (*dry, 60, 20);
+
+        auto wet = std::make_unique<ElixirProcessor>();
+        wet->prepareToPlay (44100.0, 512);
+        set (*wet, "d1_aeg_decay", 20.0f);
+        set (*wet, "d1_mix_out", 6.0f);          // FX bus
+        set (*wet, "fx_type", 4.0f);             // delay
+        set (*wet, "fx_drywet", 60.0f);
+        set (*wet, "fx_p1", 60.0f);              // time
+        set (*wet, "fx_p2", 90.0f);              // range
+        set (*wet, "fx_p3", 110.0f);             // tone
+        set (*wet, "fx_p4", 80.0f);              // feedback
+        const double wetTail = tailEnergy (*wet, 60, 20);
+        std::printf ("  tail energy after the kick: dry %.4f, through the delay %.4f\n", dryTail, wetTail);
+        check (wetTail > 20.0 * dryTail + 1.0e-6, "D1 through the FX bus delay leaves echoes");
+
+        // 10: St2 with the second output off plays on the main output; switched on, it moves there
+        auto st2 = std::make_unique<ElixirProcessor>();
+        set (*st2, "d1_mix_out", 1.0f);          // St2
+        st2->prepareToPlay (44100.0, 512);
+        const double mainWhenOff = tailEnergy (*st2, 20, 0);
+
+        auto st2b = std::make_unique<ElixirProcessor>();
+        auto layout = st2b->getBusesLayout();
+        layout.outputBuses.getReference (1) = juce::AudioChannelSet::stereo();
+        const bool layoutOk = st2b->setBusesLayout (layout);
+        set (*st2b, "d1_mix_out", 1.0f);
+        st2b->prepareToPlay (44100.0, 512);
+        juce::AudioBuffer<float> auxE (1, 1);
+        const double mainWhenOn = tailEnergy (*st2b, 20, 0, &auxE);
+        std::printf ("  St2 voice: main %.3f (out 2 off) | main %.3f, out 2 %.3f (out 2 on)\n", mainWhenOff, mainWhenOn, auxE.getSample (0, 0));
+        check (layoutOk && mainWhenOff > 1.0 && mainWhenOn < 1.0e-6 && auxE.getSample (0, 0) > 1.0,
+               "St2 falls back to the main output when Out 2 is off, and plays on Out 2 when it's on");
+    }
+
     dir.deleteRecursively();
     std::printf ("\n%s (%d failed)\n", failures == 0 ? "ALL PASS" : "SOME FAILED", failures);
     return failures == 0 ? 0 : 1;

@@ -80,13 +80,13 @@ int main (int argc, char** argv)
 
         if (! adapter.isResampling())
         {
-            engine.render16 (pre.data(), preR.data(), preSamples);
+            engine.render16 (pre.data(), preR.data(), preSamples, true);
             engine.trigger (track, (uint8_t) velocity);
-            engine.render16 (left.data(), right.data(), split);
+            engine.render16 (left.data(), right.data(), split, true);
             if (track2 >= 0)
             {
                 engine.trigger (track2, (uint8_t) vel2);
-                engine.render16 (left.data() + split, right.data() + split, samples - split);
+                engine.render16 (left.data() + split, right.data() + split, samples - split, true);
             }
         }
         else

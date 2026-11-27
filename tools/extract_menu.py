@@ -122,6 +122,29 @@ def main() -> None:
         lines.append("  },")
     lines.append("};")
     lines.append("")
+
+    # the FX page (SHIFT + step 15): one sub page per effect type (off, distortion, ring, compressor, delay)
+    page_names = parse_enum(enum_body(menu_h, "PageNames"))
+    fx_page = pages[page_names["FX_MODE_PAGE"]]
+    lines.append("// FX page (FX_MODE_PAGE): one sub page per FX type: off, distortion, ring mod, compressor, delay")
+    lines.append("const MenuEntry kFxPages[5][8] = {")
+    for sp in range(5):
+        sub = fx_page[sp]
+        texts, params = sub[:8], sub[8:16]
+        entries = []
+        for i in range(8):
+            t = texts[i] if i < len(texts) else "TEXT_EMPTY"
+            par = params[i] if i < len(params) else "PAR_NONE"
+            if par == "PAR_NONE" or t in ("TEXT_EMPTY", "TEXT_SKIP"):
+                entries.append('{ -1, "", "", "", 0 }')
+                continue
+            sh, c, l = name_of(t)
+            num = par_ids[par]
+            d = dtype_ids.get(dtypes[num], 0) if num < len(dtypes) else 0
+            entries.append(f'{{ {num}, "{sh}", "{c}", "{l}", {d} }}')
+        lines.append("    { " + ", ".join(entries) + " },")
+    lines.append("};")
+    lines.append("")
     lines.append("// firmware display types (enum Datatypes in menu.h)")
     for k, v in dtype_ids.items():
         if k.startswith("DTYPE"):

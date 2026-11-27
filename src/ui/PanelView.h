@@ -5,7 +5,8 @@
 //    show and toggle the voice's steps in the chosen BAR.
 //  - Press VOICE again for STEP mode: step buttons pick a step, knobs edit its velocity / probability.
 //  - PERF mode: tempo, sample rate and swing on the knobs; voice buttons mute and unmute.
-//  - SHIFT (click to latch) + step 12 CONFIG, 14 LAST STEP, 16 PATTERN; SHIFT + voice = mute;
+//  - SHIFT (click to latch) + step 8 KIT, 9 MORPH, 11 PROJECT, 12 CONFIG, 14 LAST STEP, 15 FX,
+//    16 PATTERN; SHIFT + voice = mute;
 //    SHIFT + COPY = CLEAR. COPY then a source and a target. REC records played notes. PLAY runs
 //    Elixir's own clock when the DAW is stopped.
 #pragma once

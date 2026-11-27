@@ -31,6 +31,7 @@ set(ELIXIR_ENGINE_SOURCES
     src/engine/OtherVoices.cpp
     src/engine/SoundEngine.cpp
     src/engine/RateAdapter.cpp
+    src/engine/FxBus.cpp
 )
 
 add_library(elixir_engine STATIC ${ELIXIR_ENGINE_SOURCES})
@@ -127,3 +128,8 @@ target_include_directories(elixir_kittest PRIVATE src)
 target_link_libraries(elixir_kittest PRIVATE Elixir juce::juce_audio_utils juce::juce_dsp
     juce::juce_recommended_config_flags)
 target_compile_definitions(elixir_kittest PRIVATE JUCE_STANDALONE_APPLICATION=0)
+
+# FX bus comparison against the firmware (tools/reference/compare_fx.py)
+add_executable(elixir_fxrender tools/render/fx_render.cpp src/engine/FxBus.cpp src/engine/Oscillator.cpp src/engine/Tables.cpp)
+target_include_directories(elixir_fxrender PRIVATE src)
+target_compile_definitions(elixir_fxrender PRIVATE ELIXIR_EMULATE_X86_CASTS=1)

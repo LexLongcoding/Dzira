@@ -17,6 +17,17 @@ const MenuEntry& PanelModel::menuEntry (int voice, int page, int slot)
     return kMenuPages[voice][page][slot];
 }
 
+const MenuEntry& PanelModel::fxEntry (int type, int slot)
+{
+    return kFxPages[juce::jlimit (0, 4, type)][slot];
+}
+
+int PanelModel::fxType() const
+{
+    auto it = paramByPar.find (elixir::fwp::PAR_FX_TYPE);
+    return it == paramByPar.end() ? 0 : juce::roundToInt (it->second->convertFrom0to1 (it->second->getValue()));
+}
+
 PanelModel::PanelModel (ElixirProcessor& p, PanelState& state) : processor (p), st (state)
 {
     for (const auto& spec : elixir::soundParams())
@@ -116,6 +127,10 @@ std::array<PanelModel::Target, 8> PanelModel::currentTargets() const
             out[3] = make (Target::Param, "SRT", "Global Sample Rate");
             out[3].param = srrParam;
             out[4] = make (Target::Swing, "SHF", "Sequencr Shuffle");
+            break;
+        case Fx:
+            for (int i = 0; i < 8; ++i)
+                out[(size_t) i] = targetFor (fxEntry (fxType(), i));
             break;
         case Load:
             out[0] = make (Target::FileKind, "TYP", "Load Type");
@@ -407,6 +422,13 @@ bool PanelModel::pageHasSecondHalf (int page) const
         return true;
     if (st.mode == Config)
         return false;
+    if (st.mode == Fx)
+    {
+        for (int i = 4; i < 8; ++i)
+            if (fxEntry (fxType(), i).par >= 0)
+                return true;
+        return false;
+    }
     for (int i = 4; i < 8; ++i)
         if (kMenuPages[st.voice][page][i].par >= 0)
             return true;
@@ -458,7 +480,7 @@ void PanelModel::encoderClick()
         executeLoad();
     else if (st.mode == Save)
         executeSave();
-    else if (st.mode == Voice || st.mode == Step || st.mode == Perf || st.mode == Config)
+    else if (st.mode == Voice || st.mode == Step || st.mode == Perf || st.mode == Config || st.mode == Fx)
         st.edit = ! st.edit;
 }
 
@@ -623,7 +645,14 @@ bool PanelModel::stepPressed (int index, bool popup)
         {
             case 8:  st.mode = Load; fileKind = 0; refreshFiles(); break;   // KIT: the kit list
             case 10: showNotYet ("SONG: pattern chains aren't in Elixir yet."); break;
+            case 9:  st.mode = Load; fileKind = 1; fileIndex = 0; refreshFiles(); break;   // MORPH: the morph kit list
+            case 11: st.mode = Load; fileKind = 3; fileIndex = 0; refreshFiles(); break;   // PROJECT: setups
             case 12: st.mode = Config; st.cursor = 0; st.half = 0; st.edit = false; break;
+            case 15:   // FX page; pressed again: its other 4 parameters
+                if (st.mode == Fx && pageHasSecondHalf (0)) { st.half = 1 - st.half; st.cursor = st.half * 4; }
+                else { st.mode = Fx; st.half = 0; st.cursor = 0; }
+                st.edit = false;
+                break;
             case 14: st.mode = st.mode == LastStep ? LastStepAll : LastStep; break;
             case 16: st.mode = Pattern; break;
             default: break;

@@ -16,6 +16,7 @@ namespace elixir
         Kind kind;
         int defaultValue;           // firmware value (0-127, or choice index / target index)
         juce::StringArray choices;
+        int maxValue = 127;         // Int parameters: highest value (FX dry/wet is 0-100)
     };
 
     /** Every sound parameter, voice by voice. Defaults come from the firmware's init kit. */

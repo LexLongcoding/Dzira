@@ -16,7 +16,9 @@ namespace
 }
 
 ElixirProcessor::ElixirProcessor()
-    : AudioProcessor (BusesProperties().withOutput ("Main", juce::AudioChannelSet::stereo(), true)),
+    : AudioProcessor (BusesProperties()
+                          .withOutput ("Main", juce::AudioChannelSet::stereo(), true)
+                          .withOutput ("Out 2", juce::AudioChannelSet::stereo(), false)),   // the LXR's St2
       parameters (*this, nullptr, "ElixirState", elixir::createParameterLayout())
 {
     for (const auto& spec : elixir::soundParams())
@@ -58,7 +60,16 @@ void ElixirProcessor::prepareToPlay (double sampleRate, int)
 bool ElixirProcessor::isBusesLayoutSupported (const BusesLayout& layouts) const
 {
     const auto& out = layouts.getMainOutputChannelSet();
-    return out == juce::AudioChannelSet::stereo() || out == juce::AudioChannelSet::mono();
+    if (out != juce::AudioChannelSet::stereo() && out != juce::AudioChannelSet::mono())
+        return false;
+    // second output ("St2" on the hardware): off or stereo
+    if (layouts.outputBuses.size() > 1)
+    {
+        const auto& aux = layouts.outputBuses.getReference (1);
+        if (! aux.isDisabled() && aux != juce::AudioChannelSet::stereo())
+            return false;
+    }
+    return true;
 }
 
 void ElixirProcessor::applyParameters() noexcept
@@ -101,12 +112,26 @@ void ElixirProcessor::renderSegment (juce::AudioBuffer<float>& buffer, int start
     if (end <= start)
         return;
 
+    // the second output, when the host has enabled it
+    float* left2 = nullptr;
+    float* right2 = nullptr;
+    if (getBusCount (false) > 1)
+        if (auto* aux = getBus (false, 1); aux != nullptr && aux->isEnabled() && aux->getNumberOfChannels() == 2)
+        {
+            const int c0 = getChannelIndexInProcessBlockBuffer (false, 1, 0);
+            if (c0 + 1 < buffer.getNumChannels())
+            {
+                left2 = buffer.getWritePointer (c0, start);
+                right2 = buffer.getWritePointer (c0 + 1, start);
+            }
+        }
+
     auto* left = buffer.getWritePointer (0, start);
-    auto* right = buffer.getNumChannels() > 1 ? buffer.getWritePointer (1, start) : nullptr;
+    auto* right = buffer.getNumChannels() > 1 && getMainBusNumOutputChannels() > 1 ? buffer.getWritePointer (1, start) : nullptr;
 
     if (right != nullptr)
     {
-        adapter.render (left, right, end - start);
+        adapter.render (left, right, left2, right2, end - start);
         return;
     }
 
@@ -114,7 +139,7 @@ void ElixirProcessor::renderSegment (juce::AudioBuffer<float>& buffer, int start
     for (int pos = 0; pos < end - start; pos += 512)
     {
         const int n = std::min (512, end - start - pos);
-        adapter.render (left + pos, tmp, n);
+        adapter.render (left + pos, tmp, left2 != nullptr ? left2 + pos : nullptr, right2 != nullptr ? right2 + pos : nullptr, n);
         for (int i = 0; i < n; ++i)
             left[pos + i] = 0.5f * (left[pos + i] + tmp[i]);
     }
@@ -288,14 +313,10 @@ void ElixirProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Midi
     renderSegment (buffer, pos, numSamples);
 
 
+    // MAIN fader: both outputs (it's the hardware's master volume)
     const float main = faders[6]->load (std::memory_order_relaxed);
     for (int ch = 0; ch < buffer.getNumChannels(); ++ch)
-    {
-        if (ch < 2)
-            buffer.applyGain (ch, 0, numSamples, main);
-        else
-            buffer.clear (ch, 0, numSamples);
-    }
+        buffer.applyGain (ch, 0, numSamples, main);
 }
 
 void ElixirProcessor::assignNote (int owner, int note) noexcept
