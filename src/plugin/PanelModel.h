@@ -79,6 +79,10 @@ public:
     bool stepPressed (int index, bool popup);   // true: the view should show the slot's key menu
     void barPressed (int bar);
     void shiftPressed();
+    /** SHIFT + step 8-16 (KIT, MORPH, SONG, PROJECT, CONFIG, -, LAST STEP, FX, PATTERN). */
+    void shiftFunction (int stepNumber);
+    /** True while the page that SHIFT + step `stepNumber` opens is shown. */
+    bool shiftFunctionActive (int stepNumber) const;
     void copyPressed();
     void recPressed();
     void playPressed();

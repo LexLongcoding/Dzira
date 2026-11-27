@@ -148,7 +148,7 @@ ElixirEditor::ElixirEditor (ElixirProcessor& p)
 
     setResizable (true, true);
     getConstrainer()->setFixedAspectRatio ((double) kWidth / kHeight);
-    setResizeLimits (800, 525, 2560, 1680);
+    setResizeLimits (800, 570, 2560, 1824);
     setSize (kWidth, kHeight);
     startTimerHz (10);
 }

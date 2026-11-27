@@ -91,6 +91,8 @@ private:
     panel::RoundButton shift { "SHIFT" }, copy { "COPY" }, rec { "REC" }, play { "PLAY" };
     std::array<panel::RoundButton, 16> steps;
     std::array<panel::RoundButton, 4> bars;
+    std::array<panel::FnButton, 8> fns;     // KIT, MORPH, SONG, PROJECT, CONFIG, LAST STEP, FX, PATTERN
+    static constexpr int kFnSteps[8] = { 8, 9, 10, 11, 12, 14, 15, 16 };
 
     std::array<float, 4> knobAccum {};
     bool blink = false;
@@ -98,5 +100,5 @@ private:
     int lastRecorded = 0;
 
     juce::Rectangle<int> selectCaption, modeCaption, volumeCaption, voiceCaption, seqCaption, barCaption,
-                         fadersWell, bottomLine, encoderLabel, barStrip;
+                         fadersWell, bottomLine, encoderLabel, barStrip, fnCaption;
 };

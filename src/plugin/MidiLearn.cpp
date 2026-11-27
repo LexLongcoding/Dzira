@@ -140,6 +140,7 @@ void MidiLearn::pressButton (const juce::String& id)
     else if (id.startsWith ("mode"))   model.modePressed (juce::jlimit (0, 3, n));
     else if (id.startsWith ("voice"))  model.voicePressed (juce::jlimit (0, 6, n));
     else if (id.startsWith ("step"))   model.stepPressed (juce::jlimit (0, 15, n), false);
+    else if (id.startsWith ("fn"))     model.shiftFunction (juce::jlimit (8, 16, n));
     else if (id.startsWith ("bar"))    model.barPressed (juce::jlimit (0, 3, n));
     else if (id == "shift")            model.shiftPressed();
     else if (id == "copy")             model.copyPressed();
@@ -198,6 +199,11 @@ juce::String MidiLearn::describe (const juce::String& target) const
         if (id.startsWith ("step"))   return "STEP " + juce::String (n + 1);
         if (id.startsWith ("bar"))    return "BAR " + juce::String (n + 1);
         if (id == "encoderclick")     return "ENCODER PRESS";
+        if (id.startsWith ("fn"))
+        {
+            const char* fns[] = { "KIT", "MORPH", "SONG", "PROJECT", "CONFIG", "RELOAD", "LAST STEP", "FX", "PATTERN" };
+            return fns[juce::jlimit (8, 16, n) - 8];
+        }
         return id.toUpperCase();
     }
     if (target == "encoder")

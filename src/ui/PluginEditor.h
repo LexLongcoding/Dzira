@@ -18,7 +18,7 @@ public:
     void resized() override;
 
 private:
-    static constexpr int kWidth = 1280, kHeight = 840;
+    static constexpr int kWidth = 1280, kHeight = 912;
 
     /** Pill-shaped segmented button (tabs, SOURCE). */
     struct Segment final : juce::Component, juce::SettableTooltipClient

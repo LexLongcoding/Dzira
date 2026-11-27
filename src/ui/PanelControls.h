@@ -126,6 +126,53 @@ namespace panel
         bool blinkOn = true;
     };
 
+    /** A wide button for one of the step buttons' SHIFT functions (KIT, MORPH, ...): the same as
+        SHIFT + that step, in one click. Lit while its page is shown. */
+    class FnButton final : public juce::Component, public juce::SettableTooltipClient
+    {
+    public:
+        juce::String label, number;
+        bool lit = false;
+        bool available = true;          // false: the function isn't in Elixir yet (drawn faded)
+        std::function<void()> onPress;
+
+        void setLit (bool l) { if (l != lit) { lit = l; repaint(); } }
+
+        void paint (juce::Graphics& g) override
+        {
+            auto r = getLocalBounds().toFloat().reduced (2.0f);
+            if (lit)
+            {
+                for (int i = 3; i >= 1; --i)
+                {
+                    g.setColour (theme::accent.withAlpha (0.10f));
+                    g.fillRoundedRectangle (r.expanded ((float) i * 2.0f), 9.0f + (float) i * 2.0f);
+                }
+            }
+            g.setColour (lit ? theme::accent : theme::buttonOff);
+            g.fillRoundedRectangle (r, 9.0f);
+            g.setColour (lit ? theme::accentRing : theme::ringOff);
+            g.drawRoundedRectangle (r.reduced (1.0f), 9.0f, 2.0f);
+            if (isMouseButtonDown())
+            {
+                g.setColour (juce::Colours::black.withAlpha (0.18f));
+                g.fillRoundedRectangle (r, 9.0f);
+            }
+
+            const auto textColour = lit ? juce::Colour (0xff120a1f) : (available ? theme::text : theme::muted.withAlpha (0.6f));
+            auto inner = r.reduced (10.0f, 0.0f);
+            g.setColour (lit ? textColour.withAlpha (0.7f) : theme::muted);
+            g.setFont (theme::mono (11.0f));
+            g.drawText (number, inner.removeFromLeft (18.0f), juce::Justification::centredLeft);
+            g.setColour (textColour);
+            g.setFont (theme::ui (14.0f, true));
+            g.drawFittedText (label, inner.toNearestInt(), juce::Justification::centred, 1, 0.8f);
+        }
+
+        void mouseDown (const juce::MouseEvent&) override { repaint(); if (onPress) onPress(); }
+        void mouseUp (const juce::MouseEvent&) override { repaint(); }
+    };
+
     /** One of the 4 knobs under the display. It has no value of its own: the PANEL tells it where to
         point and turns drags into steps for whatever parameter the display shows above it. */
     class Knob final : public juce::Component, public juce::SettableTooltipClient

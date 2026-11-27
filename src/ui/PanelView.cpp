@@ -128,6 +128,18 @@ PanelView::PanelView (ElixirProcessor& p) : processor (p), model (p.panelModel()
         b.onPress = [this, i] (const juce::ModifierKeys& m) { stepPressed (i, m); };
                 addAndMakeVisible (b);
     }
+    for (int i = 0; i < 8; ++i)
+    {
+        auto& f = fns[(size_t) i];
+        const int stepNumber = kFnSteps[i];
+        f.label = alt.at (stepNumber);
+        f.number = juce::String (stepNumber);
+        f.available = stepNumber != 10;
+        f.setTooltip (stepNumber == 10 ? juce::String ("SONG (not in Elixir yet)")
+                                       : f.label + " (same as SHIFT + step " + juce::String (stepNumber) + ")");
+        f.onPress = [this, stepNumber] { model.shiftFunction (stepNumber); refresh(); };
+        addAndMakeVisible (f);
+    }
     for (int i = 0; i < 4; ++i)
     {
         auto& b = bars[(size_t) i];
@@ -437,6 +449,9 @@ void PanelView::updateLights()
     play.setLight (running ? L::On : (processor.playRequested.load() ? L::Blink : L::Off));
     play.setBlinkPhase (blink);
 
+    for (int i = 0; i < 8; ++i)
+        fns[(size_t) i].setLit (model.shiftFunctionActive (kFnSteps[i]));
+
     // step buttons
     auto& p = pattern();
     const int playing = seq().uiPlayingSlot.load();
@@ -522,6 +537,8 @@ std::vector<PanelView::Learnable> PanelView::learnables() const
     for (int i = 0; i < 7; ++i)  button (voices[(size_t) i], "voice" + juce::String (i));
     for (int i = 0; i < 16; ++i) button (steps[(size_t) i], "step" + juce::String (i));
     for (int i = 0; i < 4; ++i)  button (bars[(size_t) i], "bar" + juce::String (i));
+    for (int i = 0; i < 8; ++i)
+        out.push_back ({ fns[(size_t) i].getBounds().toFloat().expanded (3.0f), false, "button:fn" + juce::String (kFnSteps[i]) });
     button (shift, "shift");
     button (copy, "copy");
     button (rec, "rec");
@@ -830,6 +847,7 @@ void PanelView::paint (juce::Graphics& g)
     caption (volumeCaption, "V O L U M E", juce::Justification::centredLeft);
     caption (voiceCaption, "V O I C E", juce::Justification::centred);
     caption (barCaption, "B A R", juce::Justification::centred);
+    caption (fnCaption, "S H I F T   F U N C T I O N S   ( O N E   C L I C K )", juce::Justification::centredLeft);
 
     g.setColour (theme::muted);
     g.setFont (theme::ui (12.0f, true));
@@ -911,5 +929,12 @@ void PanelView::resized()
     for (int i = 0; i < 4; ++i)
         bars[(size_t) i].setBounds (bx + (i % 2) * 58, by - 6 + (i / 2) * 40, 58, 36);
     barCaption = { bx - 6, by + 70, 112, 12 };
+
+    // one-click SHIFT functions, a plugin-only row under the panel's bottom row
+    fnCaption = { x0, by + 94, 600, 14 };
+    const int fy = by + 112, fw = getWidth() - 2 * x0;
+    const float fnW = fw / 8.0f;
+    for (int i = 0; i < 8; ++i)
+        fns[(size_t) i].setBounds (x0 + juce::roundToInt (i * fnW), fy, juce::roundToInt (fnW) - 6, 40);
     learnOverlay.setBounds (getLocalBounds());
 }

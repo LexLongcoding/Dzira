@@ -101,6 +101,12 @@ int main()
         sendCC (*p, 1, 41, 127); sendCC (*p, 1, 41, 0);
         check (p->panelState.mode == PanelModes::Pattern, "SHIFT + step 16 by MIDI opens PATTERN mode");
 
+        // 9b: one-click function button (FX) by MIDI, no SHIFT needed
+        learn.arm ("button:fn15"); sendCC (*p, 1, 42, 127); sendCC (*p, 1, 42, 0);
+        sendCC (*p, 1, 42, 127); sendCC (*p, 1, 42, 0);
+        check (p->panelState.mode == PanelModes::Fx && learn.describe ("button:fn15") == "FX",
+               "FX function button link opens the FX page without SHIFT");
+
         // 10: endless encoder (+1 / -1 as 1 / 127) moves the cursor
         p->panelState.mode = PanelModes::Voice; p->panelState.page = 0; p->panelState.cursor = 0; p->panelState.edit = false;
         learn.arm ("encoder");

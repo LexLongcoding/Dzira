@@ -638,29 +638,49 @@ void PanelModel::voicePressed (int voice)
         st.bar = playing / 16;
 }
 
+void PanelModel::shiftFunction (int stepNumber)
+{
+    shiftOn = false;
+    switch (stepNumber)
+    {
+        case 8:  st.mode = Load; st.half = 0; st.cursor = 0; fileKind = 0; refreshFiles(); break;   // KIT: the kit list
+        case 10: showNotYet ("SONG: pattern chains aren't in Elixir yet."); break;
+        case 9:  st.mode = Load; st.half = 0; st.cursor = 0; fileKind = 1; fileIndex = 0; refreshFiles(); break;   // MORPH: the morph kit list
+        case 11: st.mode = Load; st.half = 0; st.cursor = 0; fileKind = 3; fileIndex = 0; refreshFiles(); break;   // PROJECT: setups
+        case 12: st.mode = Config; st.cursor = 0; st.half = 0; st.edit = false; break;
+        case 15:   // FX page; pressed again: its other 4 parameters
+            if (st.mode == Fx && pageHasSecondHalf (0)) { st.half = 1 - st.half; st.cursor = st.half * 4; }
+            else { st.mode = Fx; st.half = 0; st.cursor = 0; }
+            st.edit = false;
+            break;
+        case 14: st.mode = st.mode == LastStep ? LastStepAll : LastStep; break;
+        case 16: st.mode = Pattern; break;
+        default: break;
+    }
+}
+
+bool PanelModel::shiftFunctionActive (int stepNumber) const
+{
+    switch (stepNumber)
+    {
+        case 8:  return st.mode == Load && fileKind == 0;
+        case 9:  return st.mode == Load && fileKind == 1;
+        case 11: return st.mode == Load && fileKind == 3;
+        case 12: return st.mode == Config;
+        case 14: return st.mode == LastStep || st.mode == LastStepAll;
+        case 15: return st.mode == Fx;
+        case 16: return st.mode == Pattern;
+        default: return false;
+    }
+}
+
 bool PanelModel::stepPressed (int index, bool popup)
 {
     const int step = st.bar * 16 + index;
 
     if (shiftOn)
     {
-        shiftOn = false;
-        switch (index + 1)
-        {
-            case 8:  st.mode = Load; st.half = 0; st.cursor = 0; fileKind = 0; refreshFiles(); break;   // KIT: the kit list
-            case 10: showNotYet ("SONG: pattern chains aren't in Elixir yet."); break;
-            case 9:  st.mode = Load; st.half = 0; st.cursor = 0; fileKind = 1; fileIndex = 0; refreshFiles(); break;   // MORPH: the morph kit list
-            case 11: st.mode = Load; st.half = 0; st.cursor = 0; fileKind = 3; fileIndex = 0; refreshFiles(); break;   // PROJECT: setups
-            case 12: st.mode = Config; st.cursor = 0; st.half = 0; st.edit = false; break;
-            case 15:   // FX page; pressed again: its other 4 parameters
-                if (st.mode == Fx && pageHasSecondHalf (0)) { st.half = 1 - st.half; st.cursor = st.half * 4; }
-                else { st.mode = Fx; st.half = 0; st.cursor = 0; }
-                st.edit = false;
-                break;
-            case 14: st.mode = st.mode == LastStep ? LastStepAll : LastStep; break;
-            case 16: st.mode = Pattern; break;
-            default: break;
-        }
+        shiftFunction (index + 1);
         return false;
     }
 
