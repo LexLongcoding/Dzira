@@ -179,7 +179,7 @@ Elixir/
     length (drag/wheel/menu). Solo added: `seq_solo_*` params (sequencer only; any solo mutes the rest).
   - LFO checked end to end (owner thought it did nothing): `elixir_lfotest` sets D1's LFO via PanelModel
     and measures pitch movement - works. Cause: init kit has LFO DST = Off and FRQ = 0 (hardware default).
-    PANEL now shows "LFO x/2 · NO DST" and a 4 s hint when FRQ/SNC/MOD/WAV (or velocity AMT with DST Off)
+    PANEL now shows "LFO x/2 Â· NO DST" and a 4 s hint when FRQ/SNC/MOD/WAV (or velocity AMT with DST Off)
     is turned.
   - Button MIDI Learn (Nov 26 2026; owner has no buttons to test, relies on `elixir_learntest`, 13 checks):
     "button:select0-7|mode0-3|voice0-6|step0-15|bar0-3|shift|copy|rec|play|encoderclick" (press = CC
@@ -236,6 +236,10 @@ Elixir/
     `installer/Install Elixir.cmd` (self-elevating copy to Common Files\VST3, removes the old one;
     tested against a temp folder) + README.txt. About box: click the logo (credits, GPL, not affiliated).
     `README.md` added (features, build, licences incl. fonts and the transient-sample caveat).
+  - One-click SHIFT functions (owner request, Nov 27 2026): plugin-only row of 8 wide buttons under the
+    bottom row (KIT MORPH SONG PROJECT CONFIG LAST STEP FX PATTERN) = `PanelModel::shiftFunction(step)`,
+    lit via `shiftFunctionActive`; MIDI-learnable as "button:fn8..fn16". Window is now 1280x912.
+    Fixed: LOAD/SAVE (and SHIFT 8/9/11) reset the knobs to the page's first half.
   - Not done in M7: per-voice multi-out (beyond the LXR's St1/St2), song mode, step flam/shift/locks,
     roll, RELOAD; an Inno Setup installer (Inno isn't installed; the .cmd covers it).
 - Firmware: `third_party/lxr02-firmware` = github.com/erica-synths/lxr-desktop-app (submodule).
