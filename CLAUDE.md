@@ -243,6 +243,7 @@ Elixir/
   - Velocity DST per voice (owner bug, Nov 27 2026): CY's MOD > DST could pick "D1 ..." targets, so cymbal
     hits changed D1. Now like the firmware's menu (modTargetVoiceOffsets): `Target::VeloDest` offers Off +
     the voice's own targets only, and `SoundEngine::veloTarget` treats a cross-voice target as Off.
+  - Owner confirmed in Cubase (Nov 27 2026): build with the function row, SAVE-knob fix and velocity DST fix.
   - Not done in M7: per-voice multi-out (beyond the LXR's St1/St2), song mode, step flam/shift/locks,
     roll, RELOAD; an Inno Setup installer (Inno isn't installed; the .cmd covers it).
 - Firmware: `third_party/lxr02-firmware` = github.com/erica-synths/lxr-desktop-app (submodule).
