@@ -46,7 +46,9 @@ elixir::Sequencer& PanelModel::seq() const { return processor.sequencer; }
 int PanelModel::activeSlot() const
 {
     const int held = seq().uiHeldSlot.load();
-    return held >= 0 ? held : juce::jlimit (0, elixir::kPatternSlots - 1, seq().selectedSlot.load());
+    if (held >= 0) return held;
+    if (seq().songMode.load() && seq().uiPlayingSlot.load() >= 0) return seq().uiPlayingSlot.load();   // song plays
+    return juce::jlimit (0, elixir::kPatternSlots - 1, seq().selectedSlot.load());
 }
 
 elixir::Pattern& PanelModel::pattern() const { return seq().patterns[(size_t) activeSlot()]; }
@@ -148,6 +150,11 @@ std::array<PanelModel::Target, 8> PanelModel::currentTargets() const
             out[1] = make (Target::SaveCursor, "POS", "Name Position");
             out[2] = make (Target::SaveChar, "CHR", "Name Letter");
             break;
+        case Song:
+            out[0] = make (Target::SongPos, "POS", "Song Position");
+            out[1] = make (Target::SongEntry, "PAT", "Song Pattern");
+            out[2] = make (Target::SongOn, "SNG", "Song Mode");
+            break;
         case Config:
             out[0] = make (Target::Tempo, "BPM", "Sequencr Tempo");
             out[1] = make (Target::Swing, "SHF", "Sequencr Shuffle");
@@ -203,6 +210,9 @@ void PanelModel::rangeOf (const Target& t, int& lo, int& hi) const
         case Target::FileKind: hi = 3; break;
         case Target::FileIndex: hi = juce::jmax (0, numEntries() - 1); break;
         case Target::SaveCursor: hi = 7; break;
+        case Target::SongPos: hi = elixir::kSongLength - 1; break;
+        case Target::SongEntry: hi = elixir::kPatternSlots + 1; break;   // 1-16, LOOP, END
+        case Target::SongOn: hi = 1; break;
         case Target::SaveChar: hi = (int) std::strlen (kNameChars) - 1; break;
         default: break;
     }
@@ -250,6 +260,13 @@ int PanelModel::valueOf (const Target& t) const
         case Target::FileKind: return fileKind;
         case Target::FileIndex: return fileIndex;
         case Target::SaveCursor: return saveCursor;
+        case Target::SongPos: return songCursor;
+        case Target::SongEntry:
+        {
+            const int e = seq().song[(size_t) songCursor].load();
+            return e >= 0 ? e : (e == elixir::kSongLoop ? elixir::kPatternSlots : elixir::kPatternSlots + 1);
+        }
+        case Target::SongOn: return seq().songMode.load() ? 1 : 0;
         case Target::SaveChar:
         {
             const auto c = saveName.paddedRight (' ', 8)[saveCursor];
@@ -323,6 +340,9 @@ juce::String PanelModel::textOf (const Target& t) const
         case Target::FileKind: return juce::StringArray { "kit", "morph", "pat", "setup" }[v];
         case Target::FileIndex: return juce::String (v + 1);
         case Target::SaveCursor: return juce::String (v + 1);
+        case Target::SongPos: return juce::String (v + 1);
+        case Target::SongEntry: return v < elixir::kPatternSlots ? juce::String (v + 1) : (v == elixir::kPatternSlots ? juce::String ("lp") : juce::String ("end"));
+        case Target::SongOn: return v != 0 ? "on" : "off";
         case Target::SaveChar: { const char c = kNameChars[v]; return c == ' ' ? juce::String ("spc") : juce::String::charToString (c); }
         default: return juce::String (v);
     }
@@ -423,6 +443,17 @@ void PanelModel::setValue (const Target& t, int v)
             pattern().probability[st.voice][st.step] = (uint8_t) v;
             markChanged();
             break;
+        case Target::SongPos:
+            songCursor = juce::jlimit (0, elixir::kSongLength - 1, v);
+            break;
+        case Target::SongEntry:
+            seq().song[(size_t) songCursor] = (int8_t) (v < elixir::kPatternSlots ? v : (v == elixir::kPatternSlots ? elixir::kSongLoop : elixir::kSongEnd));
+            markChanged();
+            break;
+        case Target::SongOn:
+            seq().songMode = v != 0;
+            markChanged();
+            break;
         case Target::StepRoll:
             pattern().roll[st.voice][st.step] = (uint8_t) v;
             markChanged();
@@ -519,6 +550,8 @@ void PanelModel::encoderTurn (int dir)
     }
     else if (st.mode == Pattern)
         seq().selectedSlot = juce::jlimit (0, elixir::kPatternSlots - 1, seq().selectedSlot.load() + dir);
+    else if (st.mode == Song)
+        songCursor = juce::jlimit (0, elixir::kSongLength - 1, songCursor + dir);   // firmware: encoder scrolls
     else if (st.edit)
     {
         const auto t = currentTargets()[(size_t) st.cursor];
@@ -544,7 +577,19 @@ void PanelModel::encoderClick()
 }
 
 void PanelModel::recPressed() { processor.recEnabled = ! processor.recEnabled.load(); }
-void PanelModel::playPressed() { processor.playRequested = ! processor.playRequested.load(); }
+void PanelModel::playPressed()
+{
+    if (shiftOn)
+    {
+        // firmware: SHIFT+PLAY starts in song mode
+        shiftOn = false;
+        seq().songMode = true;
+        processor.playRequested = true;
+        markChanged();
+        return;
+    }
+    processor.playRequested = ! processor.playRequested.load();
+}
 
 void PanelModel::moveCursor (int inc)
 {
@@ -698,7 +743,7 @@ void PanelModel::shiftFunction (int stepNumber)
     switch (stepNumber)
     {
         case 8:  st.mode = Load; st.half = 0; st.cursor = 0; fileKind = 0; refreshFiles(); break;   // KIT: the kit list
-        case 10: showNotYet ("SONG: pattern chains aren't in Elixir yet."); break;
+        case 10: st.mode = Song; st.half = 0; st.cursor = 0; st.edit = false; break;   // SONG: the song list
         case 9:  st.mode = Load; st.half = 0; st.cursor = 0; fileKind = 1; fileIndex = 0; refreshFiles(); break;   // MORPH: the morph kit list
         case 11: st.mode = Load; st.half = 0; st.cursor = 0; fileKind = 3; fileIndex = 0; refreshFiles(); break;   // PROJECT: setups
         case 12: st.mode = Config; st.cursor = 0; st.half = 0; st.edit = false; break;
@@ -720,6 +765,7 @@ bool PanelModel::shiftFunctionActive (int stepNumber) const
         case 8:  return st.mode == Load && fileKind == 0;
         case 9:  return st.mode == Load && fileKind == 1;
         case 11: return st.mode == Load && fileKind == 3;
+        case 10: return st.mode == Song;
         case 12: return st.mode == Config;
         case 14: return st.mode == LastStep || st.mode == LastStepAll;
         case 15: return st.mode == Fx;
@@ -740,6 +786,12 @@ bool PanelModel::stepPressed (int index, bool popup)
 
     switch (st.mode)
     {
+        case Song:
+            seq().song[(size_t) songCursor] = (int8_t) index;
+            if (songCursor < elixir::kSongLength - 1)
+                ++songCursor;
+            markChanged();
+            break;
         case Pattern:
         {
             if (copyStage == 1) { copySource = index; copyStage = 2; break; }
@@ -811,7 +863,16 @@ void PanelModel::shiftPressed()
 
 void PanelModel::copyPressed()
 {
-    if (shiftOn)
+    if (shiftOn && st.mode == Song)
+    {
+        // firmware: in song mode SHIFT+COPY = CLEAR removes the current row
+        shiftOn = false;
+        seq().songDelete (songCursor);
+        flash = "DELETED ROW " + juce::String (songCursor + 1);
+        messageTimer = 45;
+        markChanged();
+    }
+    else if (shiftOn)
     {
         shiftOn = false;
         st.mode = Clear;

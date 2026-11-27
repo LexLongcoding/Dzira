@@ -251,7 +251,16 @@ Elixir/
     host loop end cuts what runs past it. GRID: right-click step > Roll / Shift; cell shows "x3" + one
     bar per hit, shift = arrow + amount. PANEL STEP mode: FLM / SHF knobs. State: `<track>_timing` hex.
     `elixir_seqtest` 19 tests. `elixir_uishot <dir>` renders PANEL + GRID PNGs off-screen.
-  - Not done in M7: per-voice multi-out (beyond the LXR's St1/St2), song mode, parameter locks,
+  - Song mode (Nov 27 2026), as the firmware's seq_activeSong: 64 entries (slot 0-15, LOOP, END; default
+    "1, END"); an entry lasts its pattern's longest track. Position = absolute step since the song start
+    (`Sequencer::songEntryAt`), so DAW position/loops pick the song position; a held key still wins.
+    END on Elixir's own clock turns PLAY off. `seq.songMode` (saved, also in .elxpat; state "song" hex,
+    fe = LOOP, ff = END). PANEL: SHIFT+10 / SONG button = SONG page (POS / PAT / SNG knobs, encoder scrolls,
+    step buttons write the entry and advance, SHIFT+COPY deletes the row), SHIFT+PLAY = play the song
+    (PLAY alone no longer turns song mode off: deviation, so the GRID toggle stays put). GRID: song strip
+    (2 x 32 boxes, click past the end adds the pattern shown, click an entry for a menu, SONG MODE toggle).
+    GRID / PANEL follow the playing entry's pattern.
+  - Not done in M7: per-voice multi-out (beyond the LXR's St1/St2), parameter locks,
     PERF roll, RELOAD; an Inno Setup installer (Inno isn't installed; the .cmd covers it).
 - Firmware: `third_party/lxr02-firmware` = github.com/erica-synths/lxr-desktop-app (submodule).
   License **GPL-3.0-only** plus section 7 terms: no use of "Erica Synths"/"LXR"/"LXR-02" names

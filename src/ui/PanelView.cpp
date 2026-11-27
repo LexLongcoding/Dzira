@@ -134,9 +134,7 @@ PanelView::PanelView (ElixirProcessor& p) : processor (p), model (p.panelModel()
         const int stepNumber = kFnSteps[i];
         f.label = alt.at (stepNumber);
         f.number = juce::String (stepNumber);
-        f.available = stepNumber != 10;
-        f.setTooltip (stepNumber == 10 ? juce::String ("SONG (not in Elixir yet)")
-                                       : f.label + " (same as SHIFT + step " + juce::String (stepNumber) + ")");
+        f.setTooltip (f.label + " (same as SHIFT + step " + juce::String (stepNumber) + ")");
         f.onPress = [this, stepNumber] { model.shiftFunction (stepNumber); refresh(); };
         addAndMakeVisible (f);
     }
@@ -361,6 +359,25 @@ void PanelView::updateDisplay()
                                                 : juce::String ("Encoder click or SAVE again saves"));
             break;
         }
+        case Song:
+        {
+            const bool on = seq().songMode.load();
+            const int playPos = on ? seq().uiSongPos.load() : -1;
+            c.titleLeft = juce::String ("SONG ") + (on ? "ON" : "OFF");
+            c.titleRight = playPos >= 0 ? "PLAYING " + juce::String (playPos + 1).paddedLeft ('0', 2) : juce::String ("SHIFT+PLAY");
+            fillColumns();
+            auto line = [&] (int i)
+            {
+                if (i < 0 || i >= elixir::kSongLength) return juce::String();
+                const int e = seq().song[(size_t) i].load();
+                const juce::String what = e >= 0 ? "PATTERN " + juce::String (e + 1).paddedLeft ('0', 2)
+                                                 : (e == elixir::kSongLoop ? juce::String ("LOOP") : juce::String ("END"));
+                return juce::String (i == model.songCursor ? "> " : "  ") + juce::String (i + 1).paddedLeft ('0', 2) + "  " + what
+                       + (i == playPos ? "  <" : "");
+            };
+            c.message = line (model.songCursor - 1) + "\n" + line (model.songCursor) + "\n" + line (model.songCursor + 1);
+            break;
+        }
         case NotYet:
             c.titleLeft = "SHIFT";
             c.message = model.notYetText;
@@ -397,7 +414,7 @@ void PanelView::updateDisplay()
         auto& k = knobs[(size_t) i];
         const bool usable = (hi > lo || t.kind == Target::Tempo) && t.kind != Target::NotAvailable && t.kind != Target::None
                             && (st.mode == Voice || st.mode == Step || st.mode == Perf || st.mode == Config
-                                || st.mode == Load || st.mode == Save || st.mode == Fx);
+                                || st.mode == Load || st.mode == Save || st.mode == Fx || st.mode == Song);
         if (k.enabled != usable) { k.enabled = usable; k.repaint(); }
         if (usable)
         {
@@ -477,6 +494,12 @@ void PanelView::updateLights()
             light = i == sel ? L::On : (seq().patterns[(size_t) i].isEmpty() ? L::Off : L::Dim);
             ring = i == playing;
             if (model.copyStage == 2 && i == model.copySource) light = L::Blink;
+        }
+        else if (st.mode == Song)
+        {
+            const int e = seq().song[(size_t) model.songCursor].load();
+            light = i == e ? L::On : (seq().patterns[(size_t) i].isEmpty() ? L::Off : L::Dim);
+            ring = i == playing;
         }
         else if (st.mode == LastStep || st.mode == LastStepAll)
         {

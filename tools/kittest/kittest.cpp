@@ -272,20 +272,36 @@ int main()
 
     {
         // roll + shift are saved with the project and copied with a pattern
-        auto a = std::make_unique<ElixirProcessor>();
-        a->sequencer.patterns[2].velocity[4][9] = 100;
-        a->sequencer.patterns[2].roll[4][9] = 4;      // x6
-        a->sequencer.patterns[2].shift[4][9] = -5;
-        a->sequencer.patterns[2].shift[0][63] = 7;
+        auto ra = std::make_unique<ElixirProcessor>();
+        ra->sequencer.patterns[2].velocity[4][9] = 100;
+        ra->sequencer.patterns[2].roll[4][9] = 4;      // x6
+        ra->sequencer.patterns[2].shift[4][9] = -5;
+        ra->sequencer.patterns[2].shift[0][63] = 7;
         juce::MemoryBlock mb;
-        a->getStateInformation (mb);
-        auto b = std::make_unique<ElixirProcessor>();
-        b->setStateInformation (mb.getData(), (int) mb.getSize());
-        auto& q = b->sequencer.patterns[2];
-        b->sequencer.patterns[5].copyFrom (q);
+        ra->getStateInformation (mb);
+        auto rb = std::make_unique<ElixirProcessor>();
+        rb->setStateInformation (mb.getData(), (int) mb.getSize());
+        auto& q = rb->sequencer.patterns[2];
+        rb->sequencer.patterns[5].copyFrom (q);
         check (q.roll[4][9].load() == 4 && q.shift[4][9].load() == -5 && q.shift[0][63].load() == 7
-                   && q.roll[0][0].load() == 0 && b->sequencer.patterns[5].roll[4][9].load() == 4,
+                   && q.roll[0][0].load() == 0 && rb->sequencer.patterns[5].roll[4][9].load() == 4,
                "step roll and shift are saved with the project and copied with the pattern");
+    }
+
+    {
+        // the song and song mode are saved with the project
+        auto sa = std::make_unique<ElixirProcessor>();
+        sa->sequencer.song[0] = 3; sa->sequencer.song[1] = 3; sa->sequencer.song[2] = 7;
+        sa->sequencer.song[3] = elixir::kSongLoop;
+        sa->sequencer.songMode = true;
+        juce::MemoryBlock mb;
+        sa->getStateInformation (mb);
+        auto sb = std::make_unique<ElixirProcessor>();
+        sb->setStateInformation (mb.getData(), (int) mb.getSize());
+        auto& sq = sb->sequencer;
+        check (sq.songMode.load() && sq.song[0].load() == 3 && sq.song[2].load() == 7 && sq.song[3].load() == elixir::kSongLoop
+                   && sq.song[4].load() == elixir::kSongEnd && sq.songEnd() == 3,
+               "the song list and song mode are saved with the project");
     }
 
     dir.deleteRecursively();

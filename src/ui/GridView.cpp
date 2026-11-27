@@ -38,7 +38,9 @@ int GridView::viewedSlot() const
 {
     // the grid follows a held trigger key, otherwise shows the selected slot
     const int held = seq.uiHeldSlot.load();
-    return held >= 0 ? held : juce::jlimit (0, elixir::kPatternSlots - 1, seq.selectedSlot.load());
+    if (held >= 0) return held;
+    if (seq.songMode.load() && seq.uiPlayingSlot.load() >= 0) return seq.uiPlayingSlot.load();   // song plays
+    return juce::jlimit (0, elixir::kPatternSlots - 1, seq.selectedSlot.load());
 }
 
 elixir::Pattern& GridView::pattern() const { return seq.patterns[(size_t) viewedSlot()]; }
@@ -71,6 +73,13 @@ juce::Rectangle<float> GridView::barRect (int bar) const
     return { right - (4 - bar) * 50.0f, 20.0f, 46.0f, 34.0f };
 }
 
+juce::Rectangle<float> GridView::songRect (int pos) const
+{
+    const float x0 = columnX (0), x1 = cellRect (0, 15).getRight();
+    const float w = (x1 - x0) / 32.0f;
+    return { x0 + (float) (pos % 32) * w + 1.5f, kSongTop + (float) (pos / 32) * 32.0f, w - 3.0f, 26.0f };
+}
+
 juce::Rectangle<float> GridView::nameRect (int track) const { return { kLeft, rowY (track) + 10.0f, kNameW, 20.0f }; }
 juce::Rectangle<float> GridView::noteRect (int track) const { return { kLeft, rowY (track) + 30.0f, kNameW, 18.0f }; }
 
@@ -100,6 +109,9 @@ GridView::Hit GridView::hitAt (juce::Point<int> pi) const
     if (juce::Rectangle<float> (w - kLeft - 80.0f - 8.0f - 72.0f - 8.0f - 128.0f, 20.0f, 128.0f, 34.0f).contains (p))
         return { Region::Swing };
     if (juce::Rectangle<float> (kLeft, kTop + 7 * kRowH + 14.0f, 150.0f, 22.0f).contains (p)) return { Region::ResetNotes };
+    if (songToggleRect().contains (p)) return { Region::SongToggle };
+    for (int i = 0; i < elixir::kSongLength; ++i)
+        if (songRect (i).expanded (1.5f, 3.0f).contains (p)) return { Region::Song, i };
 
     for (int t = 0; t < elixir::kSeqTracks; ++t)
     {
@@ -178,6 +190,36 @@ void GridView::showSlotMenu (int slot)
                              seq.patterns[(size_t) slot + 1].copyFrom (seq.patterns[(size_t) slot]);
                          }
                          if (r == 4) seq.patterns[(size_t) slot].clear();
+                         if (r > 0) changed();
+                         repaint();
+                     });
+}
+
+void GridView::showSongMenu (int pos)
+{
+    const int end = seq.songEnd();
+    pos = juce::jmin (pos, end, elixir::kSongLength - 1);   // past the end: the entry after the last
+    const int e = seq.song[(size_t) pos].load();
+    juce::PopupMenu m;
+    m.addSectionHeader ("Song entry " + juce::String (pos + 1));
+    for (int i = 0; i < elixir::kPatternSlots; ++i)
+        m.addItem (1 + i, "Pattern " + juce::String (i + 1) + (seq.patterns[(size_t) i].isEmpty() ? "  (empty)" : ""), true, e == i);
+    m.addSeparator();
+    m.addItem (30, "LOOP here (back to the start)", true, e == elixir::kSongLoop);
+    m.addItem (31, "END here (stop)", true, e == elixir::kSongEnd);
+    m.addSeparator();
+    m.addItem (40, "Insert a copy before this", pos < end);
+    m.addItem (41, "Delete this entry", pos < end);
+    m.addItem (42, "Clear the song");
+    m.showMenuAsync (juce::PopupMenu::Options().withTargetScreenArea (localAreaToGlobal (songRect (pos).toNearestInt())),
+                     [this, pos] (int r)
+                     {
+                         if (r >= 1 && r <= elixir::kPatternSlots) seq.song[(size_t) pos] = (int8_t) (r - 1);
+                         if (r == 30) seq.song[(size_t) pos] = elixir::kSongLoop;
+                         if (r == 31) seq.song[(size_t) pos] = elixir::kSongEnd;
+                         if (r == 40) seq.songInsert (pos, seq.song[(size_t) pos].load());
+                         if (r == 41) seq.songDelete (pos);
+                         if (r == 42) seq.clearSong();
                          if (r > 0) changed();
                          repaint();
                      });
@@ -318,6 +360,22 @@ void GridView::mouseDown (const juce::MouseEvent& e)
             break;
         case Region::Note: showNoteMenu (drag.index); break;
         case Region::ResetNotes: processor.resetNotesToGM(); break;
+        case Region::SongToggle: seq.songMode = ! seq.songMode.load(); changed(); break;
+        case Region::Song:
+        {
+            const int end = seq.songEnd();
+            if (! popup && drag.index >= end && end < elixir::kSongLength)
+            {
+                // click past the end: add the pattern shown (like pressing a step button on the SONG page)
+                const bool wasLoop = seq.song[(size_t) end].load() == elixir::kSongLoop;
+                seq.song[(size_t) end] = (int8_t) viewedSlot();
+                if (wasLoop && end + 1 < elixir::kSongLength) seq.songInsert (end + 1, elixir::kSongLoop);
+                changed();
+            }
+            else
+                showSongMenu (drag.index);
+            break;
+        }
         case Region::Mute: toggleParam (elixir::kMuteIds[drag.index]); break;
         case Region::Solo: toggleParam (elixir::kSoloIds[drag.index]); break;
         case Region::Length: if (popup) showLengthMenu (drag.index); break;
@@ -381,7 +439,7 @@ void GridView::mouseMove (const juce::MouseEvent& e)
         switch (h.region)
         {
             case Region::Slot:   setTooltip ("Pattern " + juce::String (h.index + 1) + ": click to show and select it, hold its trigger key to play it. Right-click: key, copy, clear."); break;
-            case Region::Cell:   setTooltip ("Click: off > on > accent. Drag to paint. Right-click: probability."); break;
+            case Region::Cell:   setTooltip ("Click: off > on > accent. Drag to paint. Right-click: probability, roll, shift."); break;
             case Region::Length: setTooltip ("Track length: drag up/down or use the mouse wheel. Right-click for a list."); break;
             case Region::Swing:  setTooltip ("Swing (the LXR's shuffle): drag up/down or use the mouse wheel."); break;
             case Region::Name:   setTooltip ("Show this voice on the PANEL"); break;
@@ -390,6 +448,8 @@ void GridView::mouseMove (const juce::MouseEvent& e)
             case Region::Solo:   setTooltip ("Solo in the sequencer (only soloed tracks play)"); break;
             case Region::Play:   setTooltip ("Play the pattern without starting the DAW"); break;
             case Region::Clear:  setTooltip ("Clear this pattern (click twice)"); break;
+            case Region::Song:   setTooltip ("Song: click past the end to add the pattern shown; click an entry to change, insert or delete it"); break;
+            case Region::SongToggle: setTooltip ("Song mode: the DAW (or PLAY) plays the song list instead of one pattern. SHIFT+PLAY on the PANEL starts it too."); break;
             default:             setTooltip ({}); break;
         }
         repaint();
@@ -704,4 +764,73 @@ void GridView::paint (juce::Graphics& g)
     g.setColour (theme::muted);
     g.drawText ("Click a cell to cycle, drag to paint, right-click for probability, roll and shift. Per-track length allows polymeters, as on the hardware.",
                 (int) x + 8, (int) ly, (int) (w - x - kLeft), 18, juce::Justification::centredLeft);
+
+    // --- song strip
+    {
+        const bool on = seq.songMode.load();
+        const auto tr = songToggleRect();
+        const bool hot = hover.region == Region::SongToggle;
+        g.setColour (on ? theme::accent : (hot ? theme::buttonOff.brighter (0.15f) : theme::buttonOff));
+        g.fillRoundedRectangle (tr, 8.0f);
+        g.setColour (on ? theme::accentRing : theme::ringOff);
+        g.drawRoundedRectangle (tr.reduced (0.5f), 8.0f, 1.0f);
+        g.setColour (on ? juce::Colour (0xff120a1f) : theme::text);
+        g.setFont (theme::ui (12.0f, true));
+        g.drawText (on ? "SONG MODE  ON" : "SONG MODE  OFF", tr, juce::Justification::centred);
+
+        const int end = seq.songEnd();
+        const int playPos = on ? seq.uiSongPos.load() : -1;
+        g.setFont (theme::ui (11.0f));
+        g.setColour (theme::muted);
+        int steps = 0;
+        for (int k = 0; k < end; ++k) steps += seq.patternSteps (seq.song[(size_t) k].load());
+        const bool loops = end < elixir::kSongLength && seq.song[(size_t) end].load() == elixir::kSongLoop;
+        g.drawText (juce::String (end) + (end == 1 ? " entry, " : " entries, ") + juce::String (steps / 16.0, steps % 16 == 0 ? 0 : 2)
+                        + " bars" + (loops ? ", loops" : ", then stops"),
+                    juce::Rectangle<float> (kLeft, kSongTop + 32.0f, kNameW + kMuteW, 26.0f), juce::Justification::centredLeft);
+
+        for (int k = 0; k < elixir::kSongLength; ++k)
+        {
+            const auto r = songRect (k);
+            const int e = seq.song[(size_t) k].load();
+            const bool hotK = hover.region == Region::Song && hover.index == k;
+            juce::String text;
+            juce::Colour fill = kCellOffA, ink = theme::muted;
+            if (k < end)
+            {
+                fill = e == viewedSlot() ? kCellAccent : kCellOn;
+                ink = juce::Colour (0xff120a1f);
+                text = juce::String (e + 1);
+            }
+            else if (k == end)
+            {
+                fill = e == elixir::kSongLoop ? juce::Colour (0xffe8c547) : kCellOffB;
+                ink = e == elixir::kSongLoop ? juce::Colour (0xff120a1f) : theme::glow;
+                text = e == elixir::kSongLoop ? "LP" : "END";
+            }
+            else
+                fill = kCellOffA.withMultipliedAlpha (0.45f);
+            g.setColour (hotK ? fill.brighter (0.25f) : fill);
+            g.fillRoundedRectangle (r, 4.0f);
+            if (k == playPos)
+            {
+                g.setColour (theme::text);
+                g.drawRoundedRectangle (r.reduced (0.5f), 4.0f, 2.0f);
+            }
+            else if (hotK)
+            {
+                g.setColour (theme::glow.withAlpha (0.7f));
+                g.drawRoundedRectangle (r.reduced (0.5f), 4.0f, 1.0f);
+            }
+            if (text.isNotEmpty())
+            {
+                g.setColour (ink);
+                g.setFont (theme::mono (text.length() > 2 ? 10.0f : 12.0f, true));
+                g.drawText (text, r, juce::Justification::centred);
+            }
+        }
+        g.setColour (theme::section);
+        g.setFont (theme::ui (11.0f));
+        g.drawText ("S O N G", juce::Rectangle<float> (columnX (0), kSongTop - 20.0f, 200.0f, 14.0f), juce::Justification::centredLeft);
+    }
 }

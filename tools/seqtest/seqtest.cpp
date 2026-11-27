@@ -308,6 +308,48 @@ int main()
         check (s.size() == 8, "loop end cuts the part of a roll past it (4 + 4 hits over two loops)");
     }
 
+    {   // 20: song: pattern 1 (16 steps), pattern 2 (longest track 8), LOOP
+        Sequencer seq;
+        seq.patterns[0].velocity[0][0] = 100;
+        seq.patterns[1].velocity[1][0] = 100;
+        seq.patterns[1].velocity[1][4] = 100;
+        for (int t = 0; t < kSeqTracks; ++t) seq.patterns[1].length[t] = (uint8_t) (t == 3 ? 8 : 5);
+        seq.song[0] = 0; seq.song[1] = 1; seq.song[2] = kSongLoop;
+        seq.songMode = true;
+        Host h; h.block = 300;
+        auto hits = h.run (seq, (int64_t) (sps * 50), Sequencer::SourceInternal);
+        auto a = samplesOf (hits, 0), b = samplesOf (hits, 1);
+        auto at = [&] (int step) { return (int64_t) (step * sps); };
+        // pattern 2's track 2 has length 5 (steps 0 and 4 on) inside its 8-step entry (16..23):
+        // local steps 0, 4 and 5 (= its step 0 again)
+        check (a.size() == 3 && a[0] == at (0) && a[1] == at (24) && a[2] == at (48)
+                   && b.size() == 6 && b[0] == at (16) && b[1] == at (20) && b[2] == at (21)
+                   && b[3] == at (40) && b[4] == at (44) && b[5] == at (45),
+               "song 1 > 2 > LOOP: each entry lasts its longest track, then the song starts over");
+    }
+    {   // 21: song END stops it (and flags it); a DAW start in the middle picks up the song position
+        Sequencer seq;
+        seq.patterns[0].velocity[0][0] = 100;
+        seq.patterns[2].velocity[0][0] = 90;
+        seq.song[0] = 0; seq.song[1] = 2; seq.song[2] = kSongEnd;
+        seq.songMode = true;
+        Host h;
+        auto hits = h.run (seq, (int64_t) (sps * 64), Sequencer::SourceInternal);
+        bool ok = hits.size() == 2 && hits[1].vel == 90 && seq.songFinished.load();
+
+        Sequencer seq2;
+        seq2.patterns[0].velocity[0][0] = 100;
+        seq2.patterns[2].velocity[0][3] = 77;
+        seq2.song[0] = 0; seq2.song[1] = 2; seq2.song[2] = kSongEnd;
+        seq2.songMode = true;
+        Host h2; h2.looping = true; h2.loopStart = 4.0; h2.loopEnd = 8.0;   // DAW loops bar 2 = song entry 2
+        auto hits2 = h2.run (seq2, (int64_t) (sps * 64), Sequencer::SourceInternal);
+        // bar 1 = entry 1, bar 2 = entry 2 (step 4 of it), then the DAW loops bar 2 twice: entry 2 again
+        ok = ok && hits2.size() == 4 && hits2[0].vel == 100 && hits2[1].vel == 77 && hits2[3].vel == 77
+                && std::llabs (hits2[2].sample - (int64_t) (35 * sps)) <= 1;
+        check (ok, "song END stops; a DAW loop on bar 2 keeps playing song entry 2");
+    }
+
     std::printf ("\n%s (%d failed)\n", failures == 0 ? "ALL PASS" : "SOME FAILED", failures);
     return failures == 0 ? 0 : 1;
 }

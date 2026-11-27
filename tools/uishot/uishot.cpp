@@ -19,13 +19,19 @@ int main (int argc, char** argv)
     pat.velocity[5][6] = 100;  pat.shift[5][6] = -5;           // early
     pat.velocity[5][10] = 100; pat.roll[5][10] = 1; pat.shift[5][10] = 2; pat.probability[5][10] = 50;
 
-    for (int view = 0; view < 2; ++view)
+    p.sequencer.patterns[1].velocity[0][0] = 100;
+    p.sequencer.song[0] = 0; p.sequencer.song[1] = 0; p.sequencer.song[2] = 1; p.sequencer.song[3] = 0;
+    p.sequencer.song[4] = elixir::kSongLoop;
+    p.sequencer.songMode = true;
+
+    for (int view = 0; view < 3; ++view)
     {
         p.panelState.grid = view == 1;
+        if (view == 2) { p.panelModel().shiftFunction (10); }   // SONG page
         std::unique_ptr<juce::AudioProcessorEditor> ed (p.createEditor());
         ed->setSize (1280, 912);
         auto img = ed->createComponentSnapshot (ed->getLocalBounds(), true, 1.0f);
-        juce::FileOutputStream os (out.getChildFile (view == 1 ? "grid.png" : "panel.png"));
+        juce::FileOutputStream os (out.getChildFile (view == 1 ? "grid.png" : (view == 2 ? "song.png" : "panel.png")));
         os.setPosition (0); os.truncate();
         juce::PNGImageFormat().writeImageToStream (img, os);
     }

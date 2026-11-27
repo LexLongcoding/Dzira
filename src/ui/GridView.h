@@ -5,6 +5,8 @@
 //  - instrument name: shows that voice on the PANEL; its note: pick a note or LEARN it from a pad
 //  - length: drag up/down, mouse wheel or right-click for a list
 //  - slot: click selects it, right-click for its trigger key, copy, clear
+//  - SONG strip at the bottom: the song list (64 entries); click past the end adds the pattern shown,
+//    click an entry for pattern / LOOP / END / insert / delete; SONG MODE switches it on
 // Everything is painted by this one component and hit-tested by region.
 #pragma once
 
@@ -25,7 +27,7 @@ public:
     void mouseWheelMove (const juce::MouseEvent&, const juce::MouseWheelDetails&) override;
 
 private:
-    enum class Region { None, Slot, Bar, Swing, Play, Clear, Name, Note, Mute, Solo, Cell, Length, ResetNotes };
+    enum class Region { None, Slot, Bar, Swing, Play, Clear, Name, Note, Mute, Solo, Cell, Length, ResetNotes, Song, SongToggle };
     struct Hit { Region region = Region::None; int index = -1, column = -1; };
 
     void timerCallback() override;
@@ -38,6 +40,9 @@ private:
     juce::Rectangle<float> nameRect (int track) const;
     juce::Rectangle<float> noteRect (int track) const;
     juce::Rectangle<float> lengthRect (int track) const;
+    juce::Rectangle<float> songRect (int pos) const;
+    juce::Rectangle<float> songToggleRect() const { return { kLeft, kSongTop, kNameW + kMuteW - 20.0f, 26.0f }; }
+    void showSongMenu (int pos);
     float columnX (int column) const;
     float rowY (int track) const;
 
@@ -70,4 +75,5 @@ private:
     // layout (local coordinates, 1248 x 746)
     static constexpr float kLeft = 28.0f, kNameW = 150.0f, kMuteW = 100.0f, kLenW = 64.0f, kGap = 12.0f;
     static constexpr float kColGap = 6.0f, kTop = 164.0f, kRowH = 70.0f, kCellH = 60.0f;
+    static constexpr float kSongTop = kTop + 7 * kRowH + 56.0f;   // two rows of 32 entries
 };

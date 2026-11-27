@@ -7,7 +7,10 @@
 //  - per step roll (the firmware calls it "flam": x2 x3 x4 x6 x8 hits in the step, same velocity) and
 //    shift (-7..+7 eighths of a step), on the firmware's grid of 24 pulses per step. A step shifted
 //    early is looked at one step ahead; when two hits of a track land on the same pulse, the later
-//    step's wins (firmware priority next > current > prev).
+//    step's wins (firmware priority next > current > prev);
+//  - song mode (firmware seq_activeSong): a list of up to 64 entries, each a pattern slot, END (stop) or
+//    LOOP (back to the start). An entry lasts as long as its pattern's longest track. The song starts at
+//    the song start (step 0), so the DAW's position picks the song position, like everything else.
 // Steps are placed by absolute 16th number since the song start, so a track of length L plays step
 // (n mod L): looping, jumping and pattern switching stay in time without any counters to reset.
 //
@@ -101,6 +104,10 @@ namespace elixir
         std::atomic<uint8_t> shuffle;                             // 0-127
     };
 
+    constexpr int kSongLength = 64;
+    constexpr int8_t kSongEnd = -1;
+    constexpr int8_t kSongLoop = -2;
+
     constexpr int kRollOptions = 6;
     /** Hits per step for each roll setting. */
     constexpr int kRollHits[kRollOptions] = { 1, 2, 3, 4, 6, 8 };
@@ -127,6 +134,92 @@ namespace elixir
         {
             for (auto& s : uiStep)
                 s = -1;
+            clearSong();
+        }
+
+        /** Firmware default: pattern 1, then END. */
+        void clearSong() noexcept
+        {
+            for (auto& e : song)
+                e = kSongEnd;
+            song[0] = 0;
+        }
+
+        /** Index of the song's END / LOOP entry (or kSongLength if it has none). */
+        int songEnd() const noexcept
+        {
+            for (int i = 0; i < kSongLength; ++i)
+                if (song[(size_t) i].load() < 0)
+                    return i;
+            return kSongLength;
+        }
+
+        /** Removes entry pos; the rest moves up (firmware seq_deleteRow). */
+        void songDelete (int pos) noexcept
+        {
+            if (pos < 0 || pos >= kSongLength) return;
+            for (int i = pos; i < kSongLength - 1; ++i)
+                song[(size_t) i] = song[(size_t) (i + 1)].load();
+            song[kSongLength - 1] = kSongEnd;
+        }
+
+        /** Inserts `value` at pos; the rest moves down (the last entry drops off). */
+        void songInsert (int pos, int8_t value) noexcept
+        {
+            if (pos < 0 || pos >= kSongLength) return;
+            for (int i = kSongLength - 1; i > pos; --i)
+                song[(size_t) i] = song[(size_t) (i - 1)].load();
+            song[(size_t) pos] = value;
+        }
+
+        /** Steps a pattern lasts in a song: its longest track (firmware seq_getLongestTrack). */
+        int patternSteps (int slot) const noexcept
+        {
+            int n = 1;
+            for (int t = 0; t < kSeqTracks; ++t)
+                n = std::max (n, std::min ((int) patterns[(size_t) slot].length[t].load (std::memory_order_relaxed), kSeqSteps));
+            return n;
+        }
+
+        /** Song entry playing at absolute step n, and the step within it. Returns the entry index, or
+            -1 when the song has ended (or n is before the start). */
+        int songEntryAt (int64_t n, int64_t& local) const noexcept
+        {
+            local = 0;
+            if (n < 0)
+                return -1;
+            int64_t start = 0;
+            for (int pass = 0; pass < 2; ++pass)
+            {
+                start = 0;
+                for (int pos = 0; pos < kSongLength; ++pos)
+                {
+                    const int e = song[(size_t) pos].load (std::memory_order_relaxed);
+                    if (e == kSongEnd || e < kSongLoop || e >= kPatternSlots)
+                        return -1;
+                    if (e == kSongLoop)
+                    {
+                        if (start == 0 || pass == 1)
+                            return -1;
+                        n %= start;     // back to the start of the song
+                        break;
+                    }
+                    const int len = patternSteps (e);
+                    if (n < start + len)
+                    {
+                        local = n - start;
+                        return pos;
+                    }
+                    start += len;
+                }
+                if (pass == 0 && start > 0 && n >= start)
+                {
+                    // 64 entries without END / LOOP: firmware wraps to the start
+                    n %= start;
+                    continue;
+                }
+            }
+            return -1;
         }
 
         /** Call once per block, before run() / keyDown(). */
@@ -242,9 +335,13 @@ namespace elixir
             if (! wasPlaying || slot < 0 || track < 0 || track >= kSeqTracks)
                 return false;
             const int64_t n = (int64_t) std::llround (ppqAt ((double) sample) / kStep);
-            auto& p = patterns[(size_t) slot];
+            int rs = slot;
+            const int64_t local = resolve (n, rs);
+            if (rs < 0)
+                return false;
+            auto& p = patterns[(size_t) rs];
             const int len = std::max (1, std::min ((int) p.length[track].load (std::memory_order_relaxed), kSeqSteps));
-            const int idx = (int) (((n % len) + len) % len);
+            const int idx = (int) (((local % len) + len) % len);
             p.velocity[track][idx].store (std::max<uint8_t> (1, velocity), std::memory_order_relaxed);
             if (lastFired == kNone || n > lastFired)
                 skipStep[(size_t) track] = n;
@@ -263,9 +360,15 @@ namespace elixir
             if (numHeld > 0)
                 return held[numHeld - 1];
             if (freeRun ? freeRunSelected : source != SourceMidi)
-                return selectedSlot.load (std::memory_order_relaxed);
+                return songMode.load (std::memory_order_relaxed) ? songSlot : selectedSlot.load (std::memory_order_relaxed);
             return -1;
         }
+
+        /** Song mode: the list, on/off, and where it is (read by the editor). */
+        std::array<std::atomic<int8_t>, kSongLength> song;
+        std::atomic<bool> songMode { false };
+        std::atomic<int> uiSongPos { -1 };
+        std::atomic<bool> songFinished { false };   // set when a song reaches END (the processor stops PLAY)
 
         std::array<Pattern, kPatternSlots> patterns;
         std::atomic<int> selectedSlot { 0 };
@@ -312,9 +415,6 @@ namespace elixir
             if (qb <= qa)
                 return;
 
-            const int slot = playingSlot();
-            const int shuffle = patterns[slot >= 0 ? slot : selectedSlot.load (std::memory_order_relaxed)]
-                                    .shuffle.load (std::memory_order_relaxed);
 
             // decide by sample position (rounded with a little slack), not by comparing positions in
             // quarter notes, so float rounding can't push a step one sample early or across a block edge;
@@ -327,7 +427,7 @@ namespace elixir
             {
                 if (lastFired != kNone && n <= lastFired)
                     continue;
-                const double x = a + (stepTime (n, shuffle) - qa) / transport.ppqPerSample;
+                const double x = a + (stepTime (n, shuffleAt (n)) - qa) / transport.ppqPerSample;
                 if (x < a - early || x >= b - kSlack)
                     continue;
                 flush (a, qa, std::max (a, x), fire);     // rolls / shifted hits before this step
@@ -335,6 +435,41 @@ namespace elixir
                 flush (a, qa, std::max (a, x) + kSlack, fire);   // the step itself
             }
             flush (a, qa, b - kSlack, fire);
+        }
+
+        /** The slot that plays absolute step n (song mode aware; a held key wins) and the step within
+            it. slot is -1 if nothing plays. */
+        int64_t resolve (int64_t n, int& slot) const noexcept
+        {
+            slot = playingSlotBase();
+            if (slot == kSongSlot)
+            {
+                int64_t local = 0;
+                const int pos = songEntryAt (n, local);
+                slot = pos >= 0 ? (int) song[(size_t) pos].load (std::memory_order_relaxed) : -1;
+                return local;
+            }
+            return n;
+        }
+
+        static constexpr int kSongSlot = -100;
+
+        /** Like playingSlot(), but kSongSlot when the song decides. */
+        int playingSlotBase() const noexcept
+        {
+            if (numHeld > 0)
+                return held[numHeld - 1];
+            if (freeRun ? freeRunSelected : source != SourceMidi)
+                return songMode.load (std::memory_order_relaxed) ? kSongSlot : selectedSlot.load (std::memory_order_relaxed);
+            return -1;
+        }
+
+        int shuffleAt (int64_t n) const noexcept
+        {
+            int slot = -1;
+            resolve (n, slot);
+            return patterns[(size_t) (slot >= 0 ? slot : selectedSlot.load (std::memory_order_relaxed))]
+                       .shuffle.load (std::memory_order_relaxed);
         }
 
         /** Fires the scheduled hits (all tracks, in time order) that fall before sample `limit`.
@@ -423,7 +558,17 @@ namespace elixir
         void playStep (int64_t n) noexcept
         {
             lastFired = n;
-            const int slot = playingSlot();
+            int slot = -1;
+            const int64_t local = resolve (n, slot);
+            if (playingSlotBase() == kSongSlot)
+            {
+                int64_t dummy = 0;
+                const int pos = songEntryAt (n, dummy);
+                uiSongPos.store (pos, std::memory_order_relaxed);
+                if (pos < 0 && n >= 0)
+                    songFinished.store (true, std::memory_order_relaxed);
+                songSlot = slot;
+            }
             lastFiredPlayed = slot >= 0;
             if (slot < 0)
                 return;
@@ -431,10 +576,16 @@ namespace elixir
             auto& p = patterns[(size_t) slot];
             const int shuffle = p.shuffle.load (std::memory_order_relaxed);
             const double now = stepTime (n, shuffle);
+
+            // the next step may be in another song entry
+            int nextSlot = -1;
+            const int64_t nextLocal = resolve (n + 1, nextSlot);
+            auto& np = patterns[(size_t) (nextSlot >= 0 ? nextSlot : slot)];
+
             for (int t = 0; t < kSeqTracks; ++t)
             {
                 const int len = std::max (1, std::min ((int) p.length[t].load (std::memory_order_relaxed), kSeqSteps));
-                const int idx = (int) (((n % len) + len) % len);
+                const int idx = (int) (((local % len) + len) % len);
                 stepIndex[t] = idx;
 
                 // this step: its early part was scheduled one step ago (if it was looked at)
@@ -447,14 +598,15 @@ namespace elixir
                     scheduleStep (t, p, idx, n, shuffle, lookedAt ? 1 : 0, now);
 
                 // next step shifted early: its first hits fall inside this step
-                const int nextIdx = (int) ((((n + 1) % len) + len) % len);
-                if (p.velocity[t][nextIdx].load (std::memory_order_relaxed) != 0
-                    && p.shift[t][nextIdx].load (std::memory_order_relaxed) < 0)
+                const int nlen = std::max (1, std::min ((int) np.length[t].load (std::memory_order_relaxed), kSeqSteps));
+                const int nextIdx = (int) (((nextLocal % nlen) + nlen) % nlen);
+                if (nextSlot >= 0 && np.velocity[t][nextIdx].load (std::memory_order_relaxed) != 0
+                    && np.shift[t][nextIdx].load (std::memory_order_relaxed) < 0)
                 {
                     lookaheadStep[(size_t) t] = n + 1;
-                    lookaheadPlays[(size_t) t] = decide (p, t, nextIdx);
+                    lookaheadPlays[(size_t) t] = decide (np, t, nextIdx);
                     if (lookaheadPlays[(size_t) t] && ! ((mutes >> t) & 1u))
-                        scheduleStep (t, p, nextIdx, n + 1, shuffle, -1, now);
+                        scheduleStep (t, np, nextIdx, n + 1, np.shuffle.load (std::memory_order_relaxed), -1, now);
                 }
             }
             stepSlot = slot;
@@ -467,6 +619,8 @@ namespace elixir
             lastFiredPlayed = false;
             stepSlot = -1;
             clearPending();
+            songSlot = song[0].load (std::memory_order_relaxed);
+            uiSongPos.store (-1, std::memory_order_relaxed);
         }
 
         void removeHeld (int slot) noexcept
@@ -520,5 +674,6 @@ namespace elixir
         std::array<int64_t, kSeqTracks> lookaheadStep { kNone, kNone, kNone, kNone, kNone, kNone, kNone };
         std::array<bool, kSeqTracks> lookaheadPlays {};
         int lastFireSample = 0;
+        int songSlot = 0;          // song mode: slot of the entry playing
     };
 }

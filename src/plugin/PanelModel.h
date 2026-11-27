@@ -32,14 +32,14 @@ struct PanelState
 
 struct PanelModes
 {
-    enum Mode { Voice, Step, Perf, Load, Save, Pattern, LastStep, LastStepAll, Config, Clear, NotYet, Fx };
+    enum Mode { Voice, Step, Perf, Load, Save, Pattern, LastStep, LastStepAll, Config, Clear, NotYet, Fx, Song };
 
     /** What a knob / cursor slot controls. */
     struct Target
     {
         enum Kind { None, Param, LfoVoice, LfoDest, TrackLength, TrackNote, Channel, NotAvailable,
                     StepVelocity, StepProbability, StepRoll, StepShift, Tempo, Sync, Source, Swing, Info, VeloDest,
-                    FileKind, FileIndex, SaveCursor, SaveChar } kind = None;
+                    FileKind, FileIndex, SaveCursor, SaveChar, SongPos, SongEntry, SongOn } kind = None;
         juce::RangedAudioParameter* param = nullptr;
         int voice = 0;          // engine voice 0-5 (LfoVoice / LfoDest)
         int track = 0;          // sequencer track 0-6
@@ -109,6 +109,7 @@ public:
     juce::String saveName { "NEW KIT" };
     int saveCursor = 0;
     bool overwriteArmed = false;
+    int songCursor = 0;           // SONG page: the entry being edited (0-63)
 
     bool shiftOn = false;
     int copyStage = 0;            // 0 off, 1 waiting for source, 2 waiting for target

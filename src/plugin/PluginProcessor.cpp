@@ -310,6 +310,8 @@ void ElixirProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Midi
             learn->pushFromAudio (msg);   // MIDI Learn (applied on the message thread)
     }
     sequencer.run (seqPos, numSamples, fire);
+    if (sequencer.songFinished.exchange (false) && freeRun)
+        playRequested = false;   // like the hardware: a song's END stops the sequencer
     renderSegment (buffer, pos, numSamples);
 
 
@@ -362,6 +364,15 @@ juce::ValueTree ElixirProcessor::patternsToTree() const
     // only slots that differ from empty; steps as hex pairs (velocity, probability)
     juce::ValueTree seq (kSequencerTag);
     seq.setProperty ("selected", sequencer.selectedSlot.load(), nullptr);
+    {
+        // song: entries as hex bytes (0-15 = pattern, fe = LOOP, ff = END), trailing ENDs left out
+        const int end = sequencer.songEnd();
+        juce::String song;
+        for (int i = 0; i < juce::jmin (end + 1, elixir::kSongLength); ++i)
+            song << juce::String::toHexString ((int) (uint8_t) sequencer.song[(size_t) i].load()).paddedLeft ('0', 2);
+        seq.setProperty ("song", song, nullptr);
+        seq.setProperty ("songMode", sequencer.songMode.load(), nullptr);
+    }
     for (int slot = 0; slot < elixir::kPatternSlots; ++slot)
     {
         const auto& p = sequencer.patterns[(size_t) slot];
@@ -404,10 +415,28 @@ void ElixirProcessor::patternsFromTree (const juce::ValueTree& seq)
 {
     for (auto& p : sequencer.patterns)
         p.clear();
+    sequencer.clearSong();
+    sequencer.songMode = false;
     if (! seq.isValid())
         return;
 
     sequencer.selectedSlot = juce::jlimit (0, elixir::kPatternSlots - 1, (int) seq.getProperty ("selected", 0));
+    sequencer.clearSong();
+    if (seq.hasProperty ("song"))
+    {
+        const auto song = seq.getProperty ("song").toString();
+        for (int i = 0; i < elixir::kSongLength; ++i)
+        {
+            int8_t e = elixir::kSongEnd;
+            if ((i + 1) * 2 <= song.length())
+            {
+                const int b = song.substring (i * 2, i * 2 + 2).getHexValue32();
+                e = b < elixir::kPatternSlots ? (int8_t) b : (b == 0xfe ? elixir::kSongLoop : elixir::kSongEnd);
+            }
+            sequencer.song[(size_t) i] = e;
+        }
+    }
+    sequencer.songMode = (bool) seq.getProperty ("songMode", false);
     for (const auto& pat : seq)
     {
         if (! pat.hasType (kPatternTag))
