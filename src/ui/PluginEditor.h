@@ -45,8 +45,16 @@ private:
         juce::String tempoText;
     };
 
+    /** Invisible button over the logo: opens the About box. */
+    struct LogoButton final : juce::Component, juce::SettableTooltipClient
+    {
+        std::function<void()> onClick;
+        void mouseUp (const juce::MouseEvent& e) override { if (e.mouseWasClicked() && onClick) onClick(); }
+    };
+
     void timerCallback() override;
     void showGrid (bool);
+    void showAbout();
 
     ElixirProcessor& processor;
     Root root;
@@ -55,6 +63,7 @@ private:
     Segment tabPanel, tabGrid;
     std::array<Segment, 3> source;
     Segment midiLearn;
+    LogoButton logo;
     juce::TooltipWindow tooltips { this };
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (ElixirEditor)

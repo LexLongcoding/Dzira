@@ -232,6 +232,12 @@ Elixir/
     jack (FX routing too, a small deviation: the firmware drops it). MAIN fader scales both outputs.
   - SHIFT map now as the firmware's SeqButtonFunctions: 8 KIT, 9 MORPH, 10 SONG (not yet), 11 PROJECT
     (setups list), 12 CONFIG, 13 RELOAD (not mapped), 14 LAST STEP, 15 FX, 16 PATTERN.
+  - Release: `tools/make_release.ps1` builds and writes Desktop\Elixir-VST3.zip = Elixir.vst3 +
+    `installer/Install Elixir.cmd` (self-elevating copy to Common Files\VST3, removes the old one;
+    tested against a temp folder) + README.txt. About box: click the logo (credits, GPL, not affiliated).
+    `README.md` added (features, build, licences incl. fonts and the transient-sample caveat).
+  - Not done in M7: per-voice multi-out (beyond the LXR's St1/St2), song mode, step flam/shift/locks,
+    roll, RELOAD; an Inno Setup installer (Inno isn't installed; the .cmd covers it).
 - Firmware: `third_party/lxr02-firmware` = github.com/erica-synths/lxr-desktop-app (submodule).
   License **GPL-3.0-only** plus section 7 terms: no use of "Erica Synths"/"LXR"/"LXR-02" names
   or logos implying affiliation (truthful compatibility statements OK); modified versions must be

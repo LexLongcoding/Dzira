@@ -1,0 +1,65 @@
+# Elixir
+
+A drum synthesizer plugin (VST3, Windows 64-bit). Six synthesized voices (three drums, snare,
+cymbal/clap, hihat), a 16-pattern step sequencer locked to your DAW, kits, morph and an FX bus,
+with a front panel modelled on the hardware it comes from.
+
+Elixir's sound engine is a port of the open-source **LXR-02** drum machine firmware by
+**Erica Synths** and **Sonic Potions**. The port follows the firmware line by line and is checked
+sample by sample against the original code (see `tools/reference/`). Elixir is a separate,
+modified program and is **not made, affiliated with or endorsed by Erica Synths**. It reads and
+writes kit files (`.SND`) in the LXR-02's format.
+
+## What's in it
+
+- **Voices:** Drum 1-3, Snare, Cymbal/Clap, HiHat (closed and open), each with oscillator, click
+  transient, filter, amp and pitch envelopes, FM, LFO, velocity modulation, drive and sample-rate
+  reduction, at the firmware's own 44,140 Hz (resampled to your DAW's rate).
+- **PANEL view:** display, 4 knobs, encoder, SELECT / MODE / VOICE buttons, VOLUME faders, 16 step
+  buttons and bars, working like the LXR (pages and names come from the firmware's menu).
+- **GRID view:** a 909-style grid with mute / solo, track lengths (polymeter), probability,
+  pattern slots and trigger keys.
+- **Sequencer:** 16 pattern slots x 7 tracks x 64 steps, swing, follows the DAW's position and loop,
+  or runs on its own clock (PLAY). Hold a slot's trigger key to play that pattern. REC records
+  played notes.
+- **MIDI:** any note or pad can play any voice (NOTE MAP, LEARN); MIDI Learn for every knob, fader
+  and button.
+- **Kits and presets:** LOAD / SAVE kits (`.SND`), pattern sets and whole setups in
+  `Documents\Elixir`; morph between two kits.
+- **FX bus:** distortion (tube, fold, clip), ring modulator, compressor, delay / ping-pong.
+- **Outputs:** per-voice routing to the main output, a second stereo output ("Out 2"), single
+  channels or the FX bus.
+
+## Installing
+
+Unzip `Elixir-VST3.zip` and double-click **Install Elixir.cmd** (Windows asks for permission), or
+copy the `Elixir.vst3` folder into `C:\Program Files\Common Files\VST3`. Rescan plugins in your DAW.
+
+## Building
+
+Needs Visual Studio 2022 (Desktop development with C++), CMake 3.22+ and Git. JUCE is downloaded
+automatically.
+
+```
+git clone --recursive <this repository>
+cmake -B build -G "Visual Studio 17 2022" -A x64
+cmake --build build --config Release
+powershell -ExecutionPolicy Bypass -File tools\make_release.ps1     # makes the zip
+```
+
+Tests (all plain console programs in `build/Release`): `elixir_seqtest` (sequencer timing),
+`elixir_learntest` (MIDI Learn), `elixir_lfotest` (LFO end to end), `elixir_kittest` (kits, presets,
+morph, FX, outputs). Firmware comparisons: `tools/reference/README.md`.
+
+## Licence
+
+Elixir is free software: GNU General Public License v3 (`LICENSE`).
+
+- The LXR-02 firmware (`third_party/lxr02-firmware`) is GPL-3.0-only with additional terms in its
+  `NOTICE.md` (no use of the Erica Synths / LXR names or logos implying affiliation; modified
+  versions must be marked as such). The hardware's front panel design is not covered by the GPL;
+  Elixir uses its own look, name and icon.
+- JUCE is used under its AGPLv3 option, which may be combined with GPLv3 (GPLv3 section 13).
+- Fonts (`assets/fonts`): Space Grotesk, Inter and JetBrains Mono, SIL Open Font License 1.1.
+- The firmware's transient (click) samples come from several sources noted in
+  `transientTables.c`; see `docs/firmware-map.md` before any public release.

@@ -138,6 +138,12 @@ ElixirEditor::ElixirEditor (ElixirProcessor& p)
 
     root.tempoBox = { 1142, 22, 122, 36 };
 
+    logo.setBounds (20, 16, 300, 48);
+    logo.setMouseCursor (juce::MouseCursor::PointingHandCursor);
+    logo.setTooltip ("About Elixir");
+    logo.onClick = [this] { showAbout(); };
+    root.addAndMakeVisible (logo);
+
     showGrid (processor.panelState.grid);
 
     setResizable (true, true);
@@ -145,6 +151,21 @@ ElixirEditor::ElixirEditor (ElixirProcessor& p)
     setResizeLimits (800, 525, 2560, 1680);
     setSize (kWidth, kHeight);
     startTimerHz (10);
+}
+
+void ElixirEditor::showAbout()
+{
+    juce::AlertWindow::showMessageBoxAsync (
+        juce::MessageBoxIconType::NoIcon, "Elixir " JucePlugin_VersionString,
+        "A drum synthesizer.\n\n"
+        "Elixir's sound engine, sequencer timing, kits and FX are a port of the open-source LXR-02 "
+        "drum machine firmware by Erica Synths and Sonic Potions, used under the GNU "
+        "General Public License v3. Elixir is a separate, modified program: it is not made, affiliated "
+        "with or endorsed by Erica Synths. It loads and saves kit files (.SND) in the LXR-02's format.\n\n"
+        "Elixir is free software under the GNU GPL v3; the source code is published with it. "
+        "Built with JUCE (AGPLv3). Fonts: Space Grotesk, Inter and JetBrains Mono (SIL Open Font License).\n\n"
+        "Your kits, patterns and setups are in Documents\\Elixir.",
+        "OK", this);
 }
 
 void ElixirEditor::showGrid (bool grid)
