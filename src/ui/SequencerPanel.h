@@ -58,6 +58,11 @@ private:
     juce::Slider swing;
     juce::TextButton clear { "CLEAR" };
     juce::TextButton play { "PLAY" };
+    juce::Slider tempo;
+    std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment> tempoAttachment;
+    juce::Label dawTempo;
+    juce::ToggleButton sync { "SYNC" };
+    std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> syncAttachment;
     std::array<juce::TextButton, 4> bars;
     std::array<SlotButton, elixir::kPatternSlots> slots;
     std::array<juce::Label, elixir::kSeqTracks> names;

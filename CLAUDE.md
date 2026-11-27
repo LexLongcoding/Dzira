@@ -167,6 +167,9 @@ Elixir/
   - Own clock (owner request, works like YF-21): with the DAW stopped, the PLAY button runs the selected
     slot (any SOURCE), and holding a trigger key plays that slot; starts at step 1, DAW tempo (120 if
     none). DAW start/stop turns PLAY off; DAW stop still releases keys. Also works in the Standalone.
+  - TEMPO (`seq_tempo`, 40-300, default 120) + SYNC (`seq_sync_tempo`, default on): with the DAW
+    stopped, PLAY uses the DAW's tempo if SYNC is on and the host reports one, else TEMPO. While the DAW
+    plays, its tempo is always used. The chosen tempo also feeds the engine (LFO sync).
 - Firmware: `third_party/lxr02-firmware` = github.com/erica-synths/lxr-desktop-app (submodule).
   License **GPL-3.0-only** plus section 7 terms: no use of "Erica Synths"/"LXR"/"LXR-02" names
   or logos implying affiliation (truthful compatibility statements OK); modified versions must be

@@ -69,6 +69,8 @@ public:
     /** PLAY button: run the sequencer on Elixir's own clock while the DAW is stopped. */
     std::atomic<bool> playRequested { false };
     std::atomic<bool> uiFreeRunning { false };   // true while that clock is running
+    std::atomic<double> uiTempo { 120.0 };       // tempo in use
+    std::atomic<bool> uiHostTempoKnown { false };
 
     juce::AudioProcessorValueTreeState parameters;
     elixir::Sequencer sequencer;
@@ -83,6 +85,9 @@ private:
     std::vector<int> sentValues;
     std::array<std::atomic<float>*, 7> faders {};
     std::atomic<float>* sourceParam = nullptr;
+    std::atomic<float>* tempoParam = nullptr;
+    std::atomic<float>* syncTempoParam = nullptr;
+    bool hostTempoKnown = false;
     std::array<std::atomic<float>*, elixir::NumTracks> muteParams {};
     std::array<std::atomic<int>, kNumKeyOwners> keyNotes;
     std::atomic<int> learnOwner { -1 };

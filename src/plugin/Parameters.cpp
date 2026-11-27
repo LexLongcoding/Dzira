@@ -207,6 +207,9 @@ namespace elixir
     const char* const kMuteIds[7] = { "seq_mute_d1", "seq_mute_d2", "seq_mute_d3", "seq_mute_sn",
                                       "seq_mute_cy", "seq_mute_ch", "seq_mute_oh" };
 
+    const char* const kTempoId = "seq_tempo";
+    const char* const kSyncTempoId = "seq_sync_tempo";
+
     juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout()
     {
         juce::AudioProcessorValueTreeState::ParameterLayout layout;
@@ -240,6 +243,12 @@ namespace elixir
         for (int i = 0; i < 7; ++i)
             layout.add (std::make_unique<juce::AudioParameterBool> (juce::ParameterID { kMuteIds[i], version },
                                                                     muteNames[i], false));
+
+        layout.add (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { kTempoId, version }, "Tempo", juce::NormalisableRange<float> (40.0f, 300.0f, 0.1f), 120.0f,
+            juce::AudioParameterFloatAttributes().withLabel ("BPM")));
+        layout.add (std::make_unique<juce::AudioParameterBool> (juce::ParameterID { kSyncTempoId, version },
+                                                                "Sync To DAW Tempo", true));
         return layout;
     }
 }

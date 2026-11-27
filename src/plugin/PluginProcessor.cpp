@@ -27,6 +27,8 @@ ElixirProcessor::ElixirProcessor()
         faders[i] = parameters.getRawParameterValue (elixir::kFaderIds[i]);
 
     sourceParam = parameters.getRawParameterValue (elixir::kSourceId);
+    tempoParam = parameters.getRawParameterValue (elixir::kTempoId);
+    syncTempoParam = parameters.getRawParameterValue (elixir::kSyncTempoId);
     for (size_t i = 0; i < muteParams.size(); ++i)
         muteParams[i] = parameters.getRawParameterValue (elixir::kMuteIds[i]);
 
@@ -112,8 +114,8 @@ void ElixirProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Midi
         {
             if (auto bpm = pos->getBpm(); bpm && *bpm > 0.0)
             {
-                adapter.engine.setBpm ((float) *bpm);
                 hostBpm = *bpm;
+                hostTempoKnown = true;
             }
             transport.playing = pos->getIsPlaying();
             if (auto ppq = pos->getPpqPosition())
@@ -129,7 +131,14 @@ void ElixirProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Midi
         }
     }
 
-    transport.ppqPerSample = hostBpm / 60.0 / currentRate;   // 120 BPM until a host says otherwise
+    // tempo: the DAW's while it plays (to stay on its bars); otherwise the DAW's if SYNC is on and it
+    // reports one, else Elixir's own TEMPO
+    const bool syncTempo = syncTempoParam->load() > 0.5f;
+    const double tempo = (transport.playing || (syncTempo && hostTempoKnown)) ? hostBpm : (double) tempoParam->load();
+    adapter.engine.setBpm ((float) tempo);
+    transport.ppqPerSample = tempo / 60.0 / currentRate;
+    uiTempo = tempo;
+    uiHostTempoKnown = hostTempoKnown;
 
     // DAW start or stop takes over from the PLAY button; stopping also ends pattern play
     const bool hostPlaying = transport.playing;

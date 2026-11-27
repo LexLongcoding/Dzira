@@ -66,6 +66,34 @@ SequencerPanel::SequencerPanel (ElixirProcessor& p) : processor (p), seq (p.sequ
     };
     addAndMakeVisible (swing);
 
+    tempo.setSliderStyle (juce::Slider::LinearBar);
+    tempo.setTextBoxStyle (juce::Slider::TextBoxLeft, false, 84, 22);
+    tempo.setColour (juce::Slider::trackColourId, kAccent.withAlpha (0.35f));
+    tempo.setColour (juce::Slider::textBoxTextColourId, kGlow);
+    tempo.setColour (juce::Slider::backgroundColourId, kDisplay);
+    tempo.setColour (juce::Slider::textBoxOutlineColourId, kSurface.brighter (0.2f));
+    tempo.setTooltip ("Tempo for PLAY when the DAW is stopped and SYNC is off. Drag, or double-click to type.");
+    addAndMakeVisible (tempo);
+    tempoAttachment = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment> (p.parameters, elixir::kTempoId, tempo);
+    tempo.setTextValueSuffix (" BPM");
+    tempo.setNumDecimalPlacesToDisplay (1);
+
+    dawTempo.setColour (juce::Label::textColourId, kGlow);
+    dawTempo.setColour (juce::Label::backgroundColourId, kDisplay);
+    dawTempo.setColour (juce::Label::outlineColourId, kSurface.brighter (0.2f));
+    dawTempo.setJustificationType (juce::Justification::centred);
+    dawTempo.setFont (juce::FontOptions (13.0f));
+    dawTempo.setTooltip ("Following the DAW's tempo (SYNC is on). Turn SYNC off to set your own.");
+    addChildComponent (dawTempo);
+
+    sync.setColour (juce::ToggleButton::textColourId, kMuted);
+    sync.setColour (juce::ToggleButton::tickColourId, kGlow);
+    sync.setColour (juce::ToggleButton::tickDisabledColourId, kMuted);
+    sync.setTooltip ("Sync to DAW tempo: PLAY uses the DAW's tempo. Off: it uses the TEMPO box.\n"
+                     "While the DAW is playing, its tempo is always used.");
+    addAndMakeVisible (sync);
+    syncAttachment = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment> (p.parameters, elixir::kSyncTempoId, sync);
+
     styleButton (play);
     play.setTooltip ("Play the selected pattern without starting the DAW (uses the DAW's tempo).\n"
                      "Holding a trigger key while the DAW is stopped plays that slot too.\n"
@@ -286,6 +314,7 @@ void SequencerPanel::paint (juce::Graphics& g)
     g.setFont (juce::FontOptions (11.0f));
     g.drawText ("SOURCE", source.getBounds().withX (source.getX() - 52).withWidth (48), juce::Justification::centredRight);
     g.drawText ("SWING", swing.getBounds().withX (swing.getX() - 48).withWidth (44), juce::Justification::centredRight);
+    g.drawText ("TEMPO", tempo.getBounds().withX (tempo.getX() - 50).withWidth (46), juce::Justification::centredRight);
 
     // trigger key under each slot
     g.setFont (juce::FontOptions (10.0f));
@@ -322,7 +351,12 @@ void SequencerPanel::resized()
     top.removeFromLeft (52);
     source.setBounds (top.removeFromLeft (100).reduced (0, 1));
     top.removeFromLeft (60);
-    swing.setBounds (top.removeFromLeft (170));
+    swing.setBounds (top.removeFromLeft (110));
+    top.removeFromLeft (52);
+    tempo.setBounds (top.removeFromLeft (90).reduced (0, 1));
+    dawTempo.setBounds (tempo.getBounds());
+    top.removeFromLeft (6);
+    sync.setBounds (top.removeFromLeft (60));
     clear.setBounds (top.removeFromRight (64).reduced (0, 1));
     top.removeFromRight (8);
     play.setBounds (top.removeFromRight (72).reduced (0, 1));
@@ -401,6 +435,13 @@ void SequencerPanel::refresh()
     for (int t = 0; t < elixir::kSeqTracks; ++t)
         if (lengths[(size_t) t].getSelectedId() != pat.length[t].load())
             lengths[(size_t) t].setSelectedId (pat.length[t].load(), juce::dontSendNotification);
+
+    // with SYNC on, show the DAW's tempo instead of the TEMPO box
+    const bool followDaw = sync.getToggleState() && processor.uiHostTempoKnown.load();
+    tempo.setVisible (! followDaw);
+    dawTempo.setVisible (followDaw);
+    if (followDaw)
+        dawTempo.setText (juce::String (processor.uiTempo.load(), 1) + " BPM", juce::dontSendNotification);
 
     const bool running = processor.uiFreeRunning.load();
     const bool requested = processor.playRequested.load();
