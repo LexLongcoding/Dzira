@@ -16,6 +16,7 @@ if (Test-Path $stage) { Remove-Item $stage -Recurse -Force }
 New-Item -ItemType Directory $stage | Out-Null
 Copy-Item "build\Elixir_artefacts\Release\VST3\Dzira.vst3" $stage -Recurse
 Copy-Item "installer\Install Dzira.cmd" $stage
+Copy-Item "docs\manual\Dzira-Manual.pdf" $stage
 @"
 Dzira - drum synthesizer (VST3, 64-bit Windows). Formerly called "Elixir".
 
@@ -45,6 +46,7 @@ if ($iscc) {
     $setup = Join-Path (Split-Path -Parent $Zip) "Dzira-Setup.exe"
     Copy-Item build\installer\Dzira-Setup.exe $setup -Force
     Write-Host "made $setup"
+    Copy-Item docs\manual\Dzira-Manual.pdf (Join-Path (Split-Path -Parent $Zip) "Dzira-Manual.pdf") -Force
 } else {
     Write-Host "Inno Setup 6 not found: skipped Dzira-Setup.exe (winget install JRSoftware.InnoSetup)"
 }

@@ -25,6 +25,7 @@ mkdir -p "$STAGE/Dzira-Linux"
 cp -r "$REL/VST3/Dzira.vst3" "$STAGE/Dzira-Linux/"
 cp "$REL/Standalone/Dzira" "$STAGE/Dzira-Linux/"
 cp LICENSE "$STAGE/Dzira-Linux/LICENSE.txt"
+if [ -f docs/manual/Dzira-Manual.pdf ]; then cp docs/manual/Dzira-Manual.pdf "$STAGE/Dzira-Linux/"; fi
 cat > "$STAGE/Dzira-Linux/INSTALL.txt" <<'TXT'
 Dzira - drum synthesizer for Linux (x86-64): VST3 plugin + standalone app.
 

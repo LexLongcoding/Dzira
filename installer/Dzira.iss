@@ -63,8 +63,10 @@ Source: "{#Artefacts}\Standalone\Dzira.exe"; DestDir: "{app}"; Flags: ignorevers
 Source: "{#Artefacts}\VST3\Dzira.vst3\Plugin.ico"; DestDir: "{app}"; DestName: "Dzira.ico"; Flags: ignoreversion
 Source: "{#Root}\LICENSE"; DestDir: "{app}"; DestName: "LICENSE.txt"; Flags: ignoreversion
 Source: "{#Root}\README.md"; DestDir: "{app}"; DestName: "README.txt"; Flags: ignoreversion
+Source: "{#Root}\docs\manual\Dzira-Manual.pdf"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
+Name: "{autoprograms}\Dzira User Manual"; Filename: "{app}\Dzira-Manual.pdf"
 Name: "{autoprograms}\Dzira"; Filename: "{app}\Dzira.exe"; Tasks: standalone
 Name: "{autodesktop}\Dzira"; Filename: "{app}\Dzira.exe"; Tasks: standalone\icon
 
@@ -72,4 +74,4 @@ Name: "{autodesktop}\Dzira"; Filename: "{app}\Dzira.exe"; Tasks: standalone\icon
 Type: filesandordirs; Name: "{#VstDir}\Dzira.vst3"
 
 [Messages]
-FinishedLabel=Dzira is installed.%n%nOpen your DAW and rescan plugins (in Cubase: Studio > VST Plug-in Manager > Rescan). Projects made with Elixir open with Dzira.%n%nYour kits, patterns and setups are in Documents\Dzira.
+FinishedLabel=Dzira is installed.%n%nOpen your DAW and rescan plugins (in Cubase: Studio > VST Plug-in Manager > Rescan). Projects made with Elixir open with Dzira.%n%nYour kits, patterns and setups are in Documents\Dzira. The user manual is in the Start menu (Dzira User Manual).

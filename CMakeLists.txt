@@ -2,7 +2,7 @@
 # The CMake target and code names stay "Elixir"; the product is called Dzira. Dzira is GPL-3.0; JUCE is used under its open-source (AGPLv3) licence option.
 cmake_minimum_required(VERSION 3.22)
 
-project(Elixir VERSION 0.1.0 LANGUAGES C CXX)
+project(Elixir VERSION 1.0.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)

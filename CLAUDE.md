@@ -323,6 +323,12 @@ Elixir/
   of this repo, `git pull` to update), JUCE copy ~/juce-src. All tests pass on Linux; firmware comparison
   39/39 (33 bit-identical) as on Windows; standalone opens under WSLg. Not tried in a Linux DAW.
   Only fix needed: fx_render.cpp lacked <memory>.
+- Release 1.0.0 (Nov 28 2026): version in CMakeLists (installer + About follow it). User manual source
+  `docs/manual/manual.html` (+ img/ from `elixir_uishot <dir> KIT.SND SET.dzpat`, which renders 9 manual pages),
+  PDF via `tools/make_manual.ps1` (headless Chrome/Edge) -> docs/manual/Dzira-Manual.pdf (committed; also in the
+  installer with a Start-menu shortcut, the zip, the Linux tarball and on the Desktop). Release notes:
+  docs/release-notes-1.0.0.md. GitHub: github.com/LexLongcoding/Dzira (public); gh CLI installed per-user via
+  winget (%LOCALAPPDATA%\Microsoft\WinGet\Packages\GitHub.cli_*in\gh.exe). Owner kept the firmware click samples.
 - Firmware comparison has 39 cases (earlier "61 of 61" counted 22 stale Milestone 3 files in build/compare;
   removed Nov 27 2026).
 - Firmware: `third_party/lxr02-firmware` = github.com/erica-synths/lxr-desktop-app (submodule).

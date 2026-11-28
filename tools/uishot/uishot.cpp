@@ -1,17 +1,60 @@
 // Screenshot tool: opens the editor off-screen with a few steps set (rolls, shifts, probability) and
 // saves PANEL and GRID as PNGs, to check the look without a DAW.
 // Also checks the GRID's mouse handling (click cycles, drag up/down sets velocity, drag sideways paints).
-// Usage: elixir_uishot <output folder>. Build target: elixir_uishot.
+// Usage: elixir_uishot <output folder>                       test pattern: panel / grid / song + mouse checks
+//        elixir_uishot <output folder> <kit.SND> <set.dzpat>  manual screenshots with a starter kit and set
+// Build target: elixir_uishot.
 #include "plugin/PluginProcessor.h"
 #include "ui/GridView.h"
 
 #include <cstdio>
+#include <functional>
 
 int main (int argc, char** argv)
 {
     juce::ScopedJuceInitialiser_GUI gui;
     const juce::File out (argc > 1 ? juce::String (argv[1]) : juce::File::getCurrentWorkingDirectory().getFullPathName());
     out.createDirectory();
+
+    if (argc > 3)
+    {
+        // screenshots for the user manual: a starter kit + pattern set, several pages
+        ElixirProcessor m;
+        m.loadFile (ElixirProcessor::FileKind::Kit, juce::File { juce::String (argv[2]) });
+        m.loadFile (ElixirProcessor::FileKind::Patterns, juce::File { juce::String (argv[3]) });
+        m.sequencer.selectedSlot = 2;
+        auto& model = m.panelModel();
+        auto shot = [&] (const char* name, bool grid, std::function<void()> setup)
+        {
+            m.panelState = PanelState();
+            model.shiftOn = false;
+            m.panelState.grid = grid;
+            if (setup) setup();
+            std::unique_ptr<juce::AudioProcessorEditor> ed (m.createEditor());
+            ed->setSize (1280, 912);
+            auto img = ed->createComponentSnapshot (ed->getLocalBounds(), true, 1.0f);
+            juce::FileOutputStream os (out.getChildFile (name));
+            os.setPosition (0); os.truncate();
+            juce::PNGImageFormat().writeImageToStream (img, os);
+        };
+        shot ("manual-panel.png", false, {});
+        shot ("manual-grid.png", true, {});
+        shot ("manual-step.png", false, [&] { model.voicePressed (0); model.modePressed (0); model.stepPressed (4, false); });
+        shot ("manual-locks.png", false, [&]
+        {
+            model.voicePressed (0); model.modePressed (0); model.stepPressed (4, false); model.stepPressed (4, false);
+            const auto t = model.currentTargets();
+            model.setValue (t[4], 1);  model.setValue (t[5], 52);    // lock 1: Coarse
+            model.setValue (t[6], 6);  model.setValue (t[7], 20);    // lock 2: another D1 parameter
+        });
+        shot ("manual-perf.png", false, [&] { model.modePressed (1); });
+        shot ("manual-fx.png", false, [&] { model.shiftFunction (15); });
+        shot ("manual-song.png", false, [&] { model.shiftFunction (10); });
+        shot ("manual-load.png", false, [&] { model.shiftFunction (8); });
+        shot ("manual-lfo.png", false, [&] { model.selectPressed (6); });
+        std::printf ("manual screenshots written\n");
+        return 0;
+    }
 
     ElixirProcessor p;
     auto& pat = p.sequencer.patterns[0];

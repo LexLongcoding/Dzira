@@ -1,16 +1,20 @@
 # Dzira
 
-(Formerly called "Elixir". Projects saved with Elixir open with Dzira.)
+A drum synthesizer plugin (VST3 and standalone, Windows 64-bit and Linux). Six synthesized voices, a step
+sequencer locked to your DAW, kits, morph and an FX bus, with a front panel modelled on the hardware it comes from.
 
-A drum synthesizer plugin (VST3, Windows 64-bit and Linux). Six synthesized voices (three drums, snare,
-cymbal/clap, hihat), a 16-pattern step sequencer locked to your DAW, kits, morph and an FX bus,
-with a front panel modelled on the hardware it comes from.
+![Dzira's PANEL view](docs/manual/img/manual-panel.png)
 
-Dzira's sound engine is a port of the open-source **LXR-02** drum machine firmware by
-**Erica Synths** and **Sonic Potions**. The port follows the firmware line by line and is checked
-sample by sample against the original code (see `tools/reference/`). Dzira is a separate,
-modified program and is **not made, affiliated with or endorsed by Erica Synths**. It reads and
-writes kit files (`.SND`) in the LXR-02's format.
+**[Download the latest release](https://github.com/LexLongcoding/Dzira/releases/latest)** &middot;
+**[User manual (PDF)](docs/manual/Dzira-Manual.pdf)**
+
+Dzira's sound engine is a port of the open-source **LXR-02** drum machine firmware by **Erica Synths** and
+**Sonic Potions**. The port follows the firmware line by line and is checked sample by sample against the original
+code (see `tools/reference/`). Dzira is a separate, modified program and is **not made, affiliated with or endorsed
+by Erica Synths**. It reads and writes kit files (`.SND`) in the LXR-02's format. (Early test builds were called
+"Elixir"; projects saved with them open with Dzira.)
+
+![Dzira's GRID view](docs/manual/img/manual-grid.png)
 
 ## What's in it
 

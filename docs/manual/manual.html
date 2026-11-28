@@ -1,0 +1,465 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Dzira 1.0 User Manual</title>
+<style>
+@font-face { font-family: "Inter"; src: url("../../assets/fonts/Inter-Regular.otf"); font-weight: 400; }
+@font-face { font-family: "Inter"; src: url("../../assets/fonts/Inter-SemiBold.otf"); font-weight: 600; }
+@font-face { font-family: "Inter"; src: url("../../assets/fonts/Inter-Bold.otf"); font-weight: 700; }
+@font-face { font-family: "Grotesk"; src: url("../../assets/fonts/SpaceGrotesk-Bold.ttf"); font-weight: 700; }
+@font-face { font-family: "Mono"; src: url("../../assets/fonts/JetBrainsMono-Regular.ttf"); }
+@page { size: A4; margin: 18mm 17mm 20mm 17mm; }
+:root { --accent: #7b4fd0; --ink: #1d1a25; --muted: #5d5868; --line: #ddd8e6; --soft: #f4f1f9; }
+html { font-family: "Inter", "Segoe UI", Arial, sans-serif; font-size: 10.2pt; line-height: 1.5; color: var(--ink); }
+body { margin: 0; }
+h1, h2, h3 { font-family: "Inter", "Segoe UI", sans-serif; line-height: 1.2; }
+h1 { font-family: "Grotesk", "Inter", sans-serif; font-size: 22pt; margin: 0 0 4mm; color: var(--ink); letter-spacing: .02em; }
+h2 { font-size: 15pt; margin: 8mm 0 3mm; padding-bottom: 1.5mm; border-bottom: 1.5px solid var(--accent); break-after: avoid; }
+h3 { font-size: 11.5pt; margin: 5mm 0 1.5mm; color: var(--accent); break-after: avoid; }
+p { margin: 0 0 2.4mm; }
+ul, ol { margin: 0 0 2.6mm; padding-left: 6mm; }
+li { margin: .6mm 0; }
+code, .k { font-family: "Mono", Consolas, monospace; font-size: 9pt; background: var(--soft); padding: .2mm 1.2mm; border-radius: 1mm; }
+.k { font-family: "Inter", sans-serif; font-weight: 700; font-size: 8.6pt; letter-spacing: .03em; border: 1px solid var(--line); }
+table { border-collapse: collapse; width: 100%; margin: 1mm 0 3.5mm; font-size: 9.4pt; break-inside: avoid; }
+th, td { text-align: left; vertical-align: top; padding: 1.3mm 2mm; border-bottom: 1px solid var(--line); }
+th { background: var(--soft); font-weight: 600; }
+td:first-child { white-space: nowrap; font-weight: 600; }
+figure { margin: 2mm 0 4mm; break-inside: avoid; }
+figure img { width: 100%; border-radius: 2mm; border: 1px solid var(--line); }
+figcaption { font-size: 8.6pt; color: var(--muted); margin-top: 1mm; }
+.note { background: var(--soft); border-left: 3px solid var(--accent); padding: 2mm 3mm; margin: 2mm 0 3.5mm; break-inside: avoid; }
+.cover { height: 250mm; display: flex; flex-direction: column; justify-content: center; break-after: page; }
+.cover h1 { font-size: 46pt; letter-spacing: .25em; margin-bottom: 2mm; }
+.cover .sub { font-size: 13pt; color: var(--muted); letter-spacing: .3em; text-transform: uppercase; margin-bottom: 12mm; }
+.cover img { width: 100%; border-radius: 3mm; border: 1px solid var(--line); }
+.cover .ver { margin-top: 10mm; color: var(--muted); }
+.toc { columns: 2; column-gap: 10mm; font-size: 10pt; }
+.toc a { color: var(--ink); text-decoration: none; }
+.toc li { break-inside: avoid; }
+.page { break-before: page; }
+a { color: var(--accent); }
+</style>
+</head>
+<body>
+
+<section class="cover">
+  <h1>DZIRA</h1>
+  <div class="sub">Digital drum synthesizer</div>
+  <img src="img/manual-panel.png" alt="Dzira's PANEL view">
+  <p class="ver">User manual &middot; version 1.0 &middot; VST3 and standalone for Windows (64-bit) and Linux</p>
+</section>
+
+<h2>Contents</h2>
+<ol class="toc">
+  <li><a href="#welcome">Welcome</a></li>
+  <li><a href="#install">Installing</a></li>
+  <li><a href="#quick">Quick start</a></li>
+  <li><a href="#tour">The window</a></li>
+  <li><a href="#panel">PANEL: the front panel</a></li>
+  <li><a href="#voices">The six voices and their pages</a></li>
+  <li><a href="#steps">Programming steps on the PANEL</a></li>
+  <li><a href="#grid">GRID view</a></li>
+  <li><a href="#patterns">Patterns, trigger keys and song mode</a></li>
+  <li><a href="#perf">Performance: PERF page, roll and morph</a></li>
+  <li><a href="#files">Kits, patterns and setups</a></li>
+  <li><a href="#fx">FX bus</a></li>
+  <li><a href="#outputs">Outputs and multi-out</a></li>
+  <li><a href="#midi">MIDI, tempo and sync</a></li>
+  <li><a href="#learn">MIDI Learn</a></li>
+  <li><a href="#starter">Starter kits and patterns</a></li>
+  <li><a href="#ref">Quick reference</a></li>
+  <li><a href="#trouble">Troubleshooting</a></li>
+  <li><a href="#credits">Credits and licence</a></li>
+</ol>
+
+<h2 id="welcome">1. Welcome</h2>
+<p>Dzira is a drum synthesizer plugin. Its six synthesized voices (three drums, snare, cymbal/clap and hihat) and
+its sequencer are a port of the open-source <b>LXR-02</b> drum machine firmware by Erica Synths and Sonic Potions,
+checked sample by sample against the original code. Nothing is sampled: every sound is made by oscillators, noise,
+envelopes, filters and modulation, the way the hardware makes it.</p>
+<ul>
+  <li><b>Two views.</b> The <b>PANEL</b> works like the hardware's front panel (display, four knobs, encoder, buttons,
+  faders, 16 step buttons). The <b>GRID</b> is a 909-style step grid for quick programming with the mouse.</li>
+  <li><b>Sequencer:</b> 16 pattern slots &times; 7 tracks &times; up to 64 steps, with velocity, probability, roll,
+  micro-shift, two parameter locks per step, per-track length (polymeter), swing per line and a song mode.</li>
+  <li><b>Plays from your DAW</b> (MIDI notes trigger the voices; held keys play patterns), locks to the DAW's
+  tempo and position, or runs on its own clock.</li>
+  <li><b>Kits</b> are LXR-02 <code>.SND</code> files, so kits move between Dzira and the hardware. Morph between two
+  kits, an FX bus, a second stereo output and one output per voice.</li>
+</ul>
+<div class="note">Dzira is a separate, modified program. It is not made by, affiliated with or endorsed by Erica Synths.</div>
+
+<h2 id="install">2. Installing</h2>
+<h3>Windows</h3>
+<ol>
+  <li>Run <b>Dzira-Setup.exe</b>. Windows asks for permission; accept the licence (GNU GPL v3).</li>
+  <li>On <i>Select Additional Tasks</i>, tick <b>Also install the standalone Dzira app</b> if you want to play Dzira
+  without a DAW (plus a desktop shortcut if you like).</li>
+  <li>Open your DAW and rescan plugins (in Cubase: <i>Studio &gt; VST Plug-in Manager &gt; Rescan</i>).</li>
+</ol>
+<p>The plugin goes to <code>C:\Program Files\Common Files\VST3\Dzira.vst3</code>. To remove Dzira, use
+<i>Settings &gt; Apps &gt; Installed apps &gt; Dzira &gt; Uninstall</i>. Your own files in <code>Documents\Dzira</code>
+are kept.</p>
+<p>Without the installer: unzip <b>Dzira-VST3.zip</b> and double-click <b>Install Dzira.cmd</b>, or copy the
+<code>Dzira.vst3</code> folder into the VST3 folder yourself.</p>
+<div class="note">Dzira was called <b>Elixir</b> in early test builds. The installer removes an old <code>Elixir.vst3</code>,
+and projects saved with Elixir open with Dzira.</div>
+<h3>Linux (x86-64)</h3>
+<p>Unpack <b>Dzira-Linux.tar.gz</b>, then copy the plugin: <code>mkdir -p ~/.vst3 &amp;&amp; cp -r Dzira.vst3 ~/.vst3/</code>
+and rescan in your DAW (Bitwig, Reaper, Ardour&hellip;). <code>./Dzira</code> runs the standalone app (ALSA or JACK).
+Built on Ubuntu 22.04; works on that and newer distributions.</p>
+<h3>Standalone app</h3>
+<p>The first time, click <b>Options</b> (top left of its window) and choose your audio device and MIDI inputs.</p>
+
+<h2 id="quick">3. Quick start</h2>
+<ol>
+  <li>Load Dzira on an instrument track. You hear nothing until something triggers it.</li>
+  <li>Click the <b>GRID</b> tab and click a few cells in the <b>DRUM 1</b> row (the kick). Press <b>PLAY</b> (top
+  right of the GRID) or start your DAW: the pattern plays in time with the DAW.</li>
+  <li>Load a starter kit: back on the <b>PANEL</b>, press the <span class="k">KIT</span> button in the bottom row,
+  turn the <b>encoder</b> to choose a kit and click the encoder.</li>
+  <li>Load a starter pattern set: press <span class="k">LOAD</span>, turn <b>knob 1 (TYP)</b> to <i>pat</i>, choose a
+  set with the encoder and press <span class="k">LOAD</span> again. Patterns 1 to 4 are an intro, a main groove, a
+  variation and a fill.</li>
+  <li>Shape a sound: press a voice button (<span class="k">D1</span> &hellip; <span class="k">OH</span>), a page button
+  (<span class="k">OSC</span>, <span class="k">AEG</span>, <span class="k">FIL</span>&hellip;) and turn the four knobs under the display.</li>
+  <li>Or play Dzira from your DAW's piano roll: General MIDI notes play the voices (kick 36, snare 38, clap 39, closed
+  hat 42, open hat 46, tom 50, perc 54).</li>
+</ol>
+
+<h2 id="tour">4. The window</h2>
+<p>The strip at the top of the window is the same in both views:</p>
+<table>
+  <tr><th>Control</th><th>What it does</th></tr>
+  <tr><td>Logo</td><td>Click for the About box (version, credits, licence).</td></tr>
+  <tr><td>PANEL / GRID</td><td>Switch between the hardware-style panel and the step grid.</td></tr>
+  <tr><td>SOURCE</td><td><b>INTERNAL</b>: the sequencer plays, MIDI drum notes are ignored. <b>MIDI</b>: only MIDI notes
+  (and pattern trigger keys) play. <b>BOTH</b> (default): both.</td></tr>
+  <tr><td>MIDI LEARN</td><td>Link your controller's knobs, faders and buttons to Dzira (section 15). Right-click for
+  the saved default and clear all.</td></tr>
+  <tr><td>Tempo</td><td>The tempo Dzira is running at: the DAW's, or its own (section 14).</td></tr>
+</table>
+<p>The window can be resized by dragging its corner; everything scales together.</p>
+
+<div class="page"></div>
+<h2 id="panel">5. PANEL: the front panel</h2>
+<figure><img src="img/manual-panel.png" alt=""><figcaption>The PANEL: display and knobs (left), encoder and MODE
+buttons (middle), VOLUME faders and VOICE buttons (right), the sequencer row and the one-click function row (bottom).</figcaption></figure>
+<h3>Display, knobs and encoder</h3>
+<ul>
+  <li>The <b>display</b> shows the voice and page you're on and four parameters with their values. The four
+  <b>knobs</b> under it change those four parameters; their names are printed under each knob.</li>
+  <li>Drag a knob up or down (or use the mouse wheel). Double-click resets a sound parameter to its default.
+  Right-click a knob to MIDI-learn it: either the knob (it then follows the display, like the hardware's knobs)
+  or only the parameter it's on now.</li>
+  <li>The <b>encoder</b> moves the cursor through every parameter of the voice, page by page. <b>Click</b> it to enter
+  edit mode: then turning the encoder changes the value under the cursor (the display shows its full name).</li>
+  <li>Right-click the display for file actions (load or save any file, type a name, open the Dzira folder).</li>
+</ul>
+<h3>SELECT and MODE</h3>
+<ul>
+  <li><b>SELECT</b> buttons pick the page of the current voice: <span class="k">OSC</span> <span class="k">AEG</span>
+  <span class="k">MOD</span> <span class="k">FM</span> <span class="k">CLICK</span> <span class="k">FIL</span>
+  <span class="k">LFO</span> <span class="k">MIX</span>. Press the same one again for its parameters 5 to 8 (shown as 2/2).</li>
+  <li><b>MODE</b>: <span class="k">VOICE</span> edits the sound (press again for STEP mode, section 7),
+  <span class="k">PERF</span> the performance page (section 10), <span class="k">LOAD</span> and
+  <span class="k">SAVE</span> kits, patterns and setups (section 11).</li>
+</ul>
+<h3>VOLUME and VOICE</h3>
+<p>Seven faders set the level of each voice and the <b>MAIN</b> output. The VOICE buttons <span class="k">D1</span>
+<span class="k">D2</span> <span class="k">D3</span> <span class="k">SN</span> <span class="k">CY</span>
+<span class="k">CH</span> <span class="k">OH</span> choose which voice the display and the step buttons show.
+<span class="k">CH</span> and <span class="k">OH</span> are the hihat's closed and open sound; they share one voice,
+so a closed hat cuts an open one.</p>
+<h3>The bottom row</h3>
+<table>
+  <tr><th>Button</th><th>What it does</th></tr>
+  <tr><td>SHIFT</td><td>Click to latch; then a step button runs its white SHIFT function (KIT, MORPH&hellip;),
+  a voice button mutes that voice, COPY becomes CLEAR, PLAY plays the song.</td></tr>
+  <tr><td>COPY / CLEAR</td><td>COPY, then a source and a target (two voice buttons, two step buttons, or two
+  patterns in PATTERN mode). SHIFT+COPY: CLEAR the track or pattern (the encoder chooses; click it to confirm).</td></tr>
+  <tr><td>REC</td><td>While playing, notes you play from MIDI are written to the nearest step.</td></tr>
+  <tr><td>PLAY</td><td>Runs the sequencer on Dzira's own clock when the DAW is stopped.</td></tr>
+  <tr><td>Steps 1-16</td><td>Toggle the steps of the selected voice in the bar shown. White labels: SHIFT functions.</td></tr>
+  <tr><td>BAR 1-4</td><td>Which 16 steps of a 64-step track the step buttons show.</td></tr>
+  <tr><td>Function row</td><td>One-click versions of the SHIFT functions: <span class="k">KIT</span>
+  <span class="k">MORPH</span> <span class="k">SONG</span> <span class="k">PROJECT</span> <span class="k">CONFIG</span>
+  <span class="k">LAST STEP</span> <span class="k">FX</span> <span class="k">PATTERN</span>. The button of the page
+  you're on lights up.</td></tr>
+</table>
+<p>SHIFT + step 13 is <b>RELOAD</b>: it asks once, then puts the sound back to the kit as it was when you last loaded
+it, saved it or opened the project.</p>
+
+<h2 id="voices">6. The six voices and their pages</h2>
+<p>Each voice has up to eight pages. The parameters follow the hardware; their short names are on the display.</p>
+<table>
+  <tr><th>Page</th><th>Drum 1-3</th><th>Snare</th><th>Cymbal / Hihat</th></tr>
+  <tr><td>OSC</td><td>COA coarse, FIN fine, WAV wave, PWM</td><td>COA, FIN, NOI noise freq, MIX noise/tone | WAV, PWM</td><td>COA, FIN, WAV, PWM</td></tr>
+  <tr><td>AEG</td><td>ATK attack, DEC decay, SLP slope</td><td>ATK, DEC, RPT repeat, SLP</td><td>ATK, DEC (hihat: closed / open), RPT, SLP</td></tr>
+  <tr><td>MOD</td><td>pitch envelope DEC, SLP, MOD amount | velocity DST, AMT, VOL</td><td>as drums</td><td>velocity DST, AMT, VOL</td></tr>
+  <tr><td>FM</td><td>AMT, FRQ, WAV of the modulator, MOD (FM or mix)</td><td>&ndash;</td><td>two modulator oscillators: F1 F2 G1 G2 | waves</td></tr>
+  <tr><td>CLICK</td><td colspan="3">a short transient added to the start: WAV (snap, offset or one of 12 click samples), VOL, FRQ</td></tr>
+  <tr><td>FIL</td><td colspan="3">FRQ cutoff, RES resonance, TYP (low-, high-, band-pass, notch, peak, 2-pole), DRV filter drive</td></tr>
+  <tr><td>LFO</td><td colspan="3">FRQ, SNC tempo sync, MOD amount, WAV | RTG retrigger by a voice, OFS phase, VOI target voice, DST target</td></tr>
+  <tr><td>MIX</td><td colspan="3">VOL, PAN, SRT sample-rate reduction, DRV drive | OUT output, LEN track length, CH channel, NTE MIDI note</td></tr>
+</table>
+<figure><img src="img/manual-lfo.png" alt=""><figcaption>Drum 1's LFO page. "NO DST" means the LFO has no target yet: set DST on 2/2.</figcaption></figure>
+<h3>Modulation in short</h3>
+<ul>
+  <li>The <b>pitch envelope</b> (MOD page, drums and snare) sweeps the pitch down after each hit: the "boom" of a kick.</li>
+  <li><b>Velocity</b> (MOD page) changes one of the voice's own parameters by how hard it's hit: DST picks it, AMT
+  sets how much. A medium hit leaves it where the knob is; harder pushes it up, softer pulls it down. VOL makes soft
+  hits quieter.</li>
+  <li>The <b>LFO</b> moves a parameter continuously. Unlike velocity it can target another voice (VOI). If velocity and
+  the LFO target the same parameter, the LFO wins.</li>
+</ul>
+
+<h2 id="steps">7. Programming steps on the PANEL</h2>
+<ol>
+  <li>Press a VOICE button; the step buttons show that voice's steps in the current BAR. Click steps on or off.</li>
+  <li>Press <span class="k">VOICE</span> again for <b>STEP mode</b>, then click a step to edit it.</li>
+</ol>
+<figure><img src="img/manual-step.png" alt=""><figcaption>STEP mode, page 1/2: the selected step's velocity, probability, roll and shift.</figcaption></figure>
+<table>
+  <tr><th>Knob</th><th>Page 1/2</th><th>Page 2/2: parameter locks</th></tr>
+  <tr><td>1</td><td>VEL velocity (off, 1-127)</td><td>DS1: lock 1's parameter (off, or one of the voice's own)</td></tr>
+  <tr><td>2</td><td>PRB probability (the chance the step plays)</td><td>VA1: lock 1's value</td></tr>
+  <tr><td>3</td><td>FLM roll: x2, x3, x4, x6 or x8 hits inside the step</td><td>DS2: lock 2's parameter</td></tr>
+  <tr><td>4</td><td>SHF shift: up to 7/8 of a step early (-) or late (+)</td><td>VA2: lock 2's value</td></tr>
+</table>
+<p>Click the selected step again to switch between 1/2 and 2/2. A <b>parameter lock</b> gives one step its own value
+for a sound parameter (a higher kick, a shorter snare&hellip;). It takes effect when the step plays and lasts until the
+next step of that voice plays, which puts the knob's value back. Picking a parameter starts from the knob's value.</p>
+<figure><img src="img/manual-locks.png" alt=""><figcaption>STEP mode 2/2: two parameter locks for the selected step.</figcaption></figure>
+<p><b>LAST STEP</b> (SHIFT+14 or the function row) sets the track length: press the step button where the track
+should end (up to 64 with the BAR buttons). Press LAST STEP again to set all tracks at once. Different lengths make
+polymeters.</p>
+
+<div class="page"></div>
+<h2 id="grid">8. GRID view</h2>
+<figure><img src="img/manual-grid.png" alt=""><figcaption>The GRID: pattern slots on top, one row per instrument, the song strip at the bottom.</figcaption></figure>
+<h3>Steps</h3>
+<ul>
+  <li><b>Click</b> a cell: off &rarr; on &rarr; accent &rarr; off. <b>Drag sideways</b> to paint steps along the row.</li>
+  <li><b>Velocity:</b> the coloured bar's height is the velocity. Drag a step <b>up or down</b> to set it (top = 127);
+  keep dragging sideways to draw velocities across the row.</li>
+  <li><b>Right-click</b> a cell for: on / accent / off, probability (100 to 10 %), <b>Roll</b> (x2 1/32, x3, x4 1/64,
+  x6, x8 1/128), <b>Shift</b> (up to 7/8 early or late) and <b>Parameter locks</b> (shows them; <i>Edit on the
+  PANEL</i> jumps to STEP 2/2; <i>Clear locks</i>).</li>
+  <li>Markers: <b>x3</b> with bars along the bottom = roll; an arrow and a number = shift; <b>P</b> = parameter lock;
+  a percentage = probability.</li>
+</ul>
+<h3>Rows</h3>
+<ul>
+  <li><b>Name:</b> click to show the voice on the PANEL. Right-click: <b>copy line</b>, <b>paste line</b>, clear line.</li>
+  <li><b>MIDI note</b> under the name: click to learn it from a pad or choose one.</li>
+  <li><span class="k">M</span> mute, <span class="k">S</span> solo (only soloed lines play),
+  <span class="k">SW</span> swing: lit = the line follows the pattern's SWING, off = it plays straight.</li>
+  <li><b>LENGTH</b> (right): drag up or down, use the wheel, or right-click for a list.</li>
+</ul>
+<h3>Top row</h3>
+<ul>
+  <li><b>Pattern slots 1-16</b>, with each slot's trigger key under it. Click to select. Right-click: learn or set the
+  trigger key, <b>copy pattern</b>, <b>paste pattern</b>, <b>paste line into</b> a track, clear.</li>
+  <li><b>BAR 1-4</b>, <b>SWING</b> (drag or wheel; 50 % = straight), <b>PLAY</b>, <b>CLEAR</b> (click twice).</li>
+</ul>
+<p>The clipboard is shared by every Dzira in your project, so you can copy from one instance and paste into another.
+Swing settings, rolls, shifts and locks travel with copied patterns and lines.</p>
+
+<h2 id="patterns">9. Patterns, trigger keys and song mode</h2>
+<h3>Pattern slots</h3>
+<p>Dzira holds 16 patterns. Select one in the GRID's slot row, or on the PANEL with <b>PATTERN</b> (SHIFT+16): the
+step buttons pick the pattern. Each pattern stores its steps, track lengths, swing and the per-line swing switches.</p>
+<h3>Trigger keys</h3>
+<p>Each slot has its own MIDI trigger key (default C3 to D#4, notes 60-75). <b>Hold a trigger key</b> and that pattern
+plays in time with the DAW; let go and it stops. The newest held key wins. This works in every SOURCE setting and
+with the DAW stopped (Dzira's own clock). Change a key by right-clicking its slot (learn or pick a note); keys are
+unique, so taking another slot's key swaps them.</p>
+<h3>Song mode</h3>
+<figure><img src="img/manual-song.png" alt=""><figcaption>The SONG page: the list around the selected entry.</figcaption></figure>
+<p>A song is a list of up to 64 entries; each is a pattern, <b>LOOP</b> (back to the start) or <b>END</b> (stop). An
+entry plays for as long as its pattern's longest track.</p>
+<ul>
+  <li><b>GRID:</b> the SONG strip at the bottom. Click past the end to add the pattern shown; click an entry to change
+  it, insert a copy, delete it, or set LOOP / END. <b>SONG MODE ON/OFF</b> switches song playback on.</li>
+  <li><b>PANEL:</b> <span class="k">SONG</span> (SHIFT+10). Knobs: POS position, PAT pattern (or LOOP / END), SNG on/off.
+  The step buttons write patterns one after another; the encoder scrolls; SHIFT+COPY deletes the entry.
+  <b>SHIFT+PLAY</b> plays the song.</li>
+  <li>With the DAW playing, the song starts at bar 1 of the project, so the DAW's position picks the song position
+  (and DAW loops work). A held trigger key overrides the song.</li>
+</ul>
+
+<h2 id="perf">10. Performance: PERF page, roll and morph</h2>
+<figure><img src="img/manual-perf.png" alt=""><figcaption>The PERF page.</figcaption></figure>
+<table>
+  <tr><th>Knob</th><th>What it does</th></tr>
+  <tr><td>BPM</td><td>Dzira's own tempo (turning it switches SYNC off).</td></tr>
+  <tr><td>RLL</td><td>Live roll rate: one shot, 1/1, 1/2, 1/4, 1/8, 1/16, 1/32, 1/64.</td></tr>
+  <tr><td>XFD</td><td>Morph from the current kit to the morph kit.</td></tr>
+  <tr><td>SRT</td><td>Sample-rate reduction for all voices.</td></tr>
+  <tr><td>SHF (2/2)</td><td>Swing of the pattern.</td></tr>
+</table>
+<h3>Live roll</h3>
+<p>On the PERF page, <b>hold step buttons 1-7</b> to roll Drum 1 &hellip; Open Hat at the RLL rate, locked to the
+beat (velocity 100, even if the track is muted). With nothing playing, a press plays the voice once. A controller
+button linked with MIDI Learn rolls while held. The voice buttons mute and unmute voices on this page.</p>
+<h3>Morph</h3>
+<ol>
+  <li>Choose a <b>morph kit</b>: press <span class="k">MORPH</span> (SHIFT+9), pick a kit with the encoder and click it.
+  <b>THIS KIT</b> copies the current sound, a quick way to start: copy, then change the sound.</li>
+  <li>On the PERF page the display shows <i>XFD &gt; (kit name)</i>. Turn <b>XFD</b>: left is the current kit, right the
+  morph kit, every parameter blended in between.</li>
+</ol>
+<p>XFD is the plugin parameter <i>morph</i>, so it can be automated or MIDI-learned. The morph kit is saved with the
+project. LFO and velocity targets and the output routing always come from the current kit.</p>
+
+<div class="page"></div>
+<h2 id="files">11. Kits, patterns and setups</h2>
+<figure><img src="img/manual-load.png" alt=""><figcaption>The LOAD page with the kit list.</figcaption></figure>
+<table>
+  <tr><th>Type (TYP)</th><th>What it holds</th><th>Folder (in Documents\Dzira)</th></tr>
+  <tr><td>kit</td><td>The sound of all voices (and FX). LXR-02 <code>.SND</code> format.</td><td>Kits</td></tr>
+  <tr><td>morph</td><td>A kit loaded as the morph kit (LOAD only).</td><td>Kits</td></tr>
+  <tr><td>pat</td><td>All 16 patterns plus the song (<code>.dzpat</code>).</td><td>Patterns</td></tr>
+  <tr><td>setup</td><td>Everything: kit, morph kit, patterns, song, note map, MIDI Learn (<code>.dzira</code>).</td><td>Setups</td></tr>
+</table>
+<ul>
+  <li><b>LOAD:</b> knob 1 picks the type, the encoder the entry; click the encoder or press LOAD again.
+  <span class="k">KIT</span>, <span class="k">MORPH</span> and <span class="k">PROJECT</span> (setups) jump straight to their lists.</li>
+  <li><b>SAVE:</b> knob 1 picks the type (kit, pat or setup), knobs 2 and 3 edit the 8-letter name (or right-click
+  the display to type it). Press SAVE again; if the name exists it asks before overwriting.</li>
+  <li>Everything is also saved with your DAW project automatically: patterns, song, kit, morph kit, note map and MIDI
+  Learn links. Loading a pattern file or a setup replaces what you have, so save first if it matters.</li>
+  <li>Kits from an LXR-02 SD card load in Dzira (copy the <code>.SND</code> files into Kits), and Dzira kits load on
+  the hardware.</li>
+</ul>
+
+<h2 id="fx">12. FX bus</h2>
+<figure><img src="img/manual-fx.png" alt=""><figcaption>The FX page (SHIFT+15 or FX in the function row).</figcaption></figure>
+<ol>
+  <li>Send a voice to the FX: on its <span class="k">MIX</span> page 2/2, set <b>OUT</b> to <i>FX</i>.</li>
+  <li>Open the FX page and choose <b>TYP</b>: Distortion (tube, fold, clip), Ring Mod, Compressor or Delay
+  (normal or ping-pong). Each type shows its own settings; press FX again for its other four.</li>
+  <li>Raise <b>D/W</b> (dry/wet). It starts at 0, which means no effect. <b>OUT</b> chooses where the FX comes out.</li>
+</ol>
+<p>The hardware's firmware has no reverb, and neither has Dzira.</p>
+
+<h2 id="outputs">13. Outputs and multi-out</h2>
+<ul>
+  <li>Each voice's <b>OUT</b> (MIX page 2/2): <i>St1</i> main, <i>St2</i> second stereo output, <i>L1 R1 L2 R2</i> a
+  single channel, or <i>FX</i>.</li>
+  <li><b>Out 2:</b> switch on Dzira's second output in your DAW (Cubase: F11 VST Instruments, Dzira's output button).
+  While it's off, voices sent to St2 play on the main output, like an unplugged jack.</li>
+  <li><b>Multi-out:</b> Dzira also has one stereo output per voice: <i>Drum 1, Drum 2, Drum 3, Snare, Cym-Clap,
+  HiHat</i>. Switch one on in the DAW and that voice plays only there (panned, dry), whatever its OUT says.</li>
+  <li>The MAIN fader scales every output.</li>
+</ul>
+
+<h2 id="midi">14. MIDI, tempo and sync</h2>
+<h3>Notes</h3>
+<p>Default notes (General MIDI): Drum 1 36, Drum 2 50, Drum 3 54, Snare 38, Clap 39, Closed hat 42, Open hat 46.
+Velocity drives the level and any velocity modulation. Change a voice's note in the GRID (click the note under its
+name to learn it from a pad or pick one) or on the MIX page (NTE). Notes are unique: taking another voice's note
+swaps the two. <i>Reset notes to GM</i> (GRID, bottom left) restores the defaults.</p>
+<h3>Tempo and clock</h3>
+<ul>
+  <li>While the DAW plays, Dzira follows its tempo, position and loop exactly.</li>
+  <li>With the DAW stopped, <b>PLAY</b> (or holding a trigger key) runs Dzira's own clock from step 1.</li>
+  <li><b>CONFIG</b> (SHIFT+12): BPM, SHF swing, <b>SNC</b> (sync: use the DAW's tempo even when it's stopped, if the DAW
+  reports one) and SRC (SOURCE).</li>
+</ul>
+
+<h2 id="learn">15. MIDI Learn</h2>
+<ol>
+  <li>Click <b>MIDI LEARN</b>: every learnable control gets an outline.</li>
+  <li>Click a control (knob, fader, button, step, the encoder), then move or press a control on your MIDI controller.
+  Its CC number appears on the Dzira control.</li>
+  <li>Click MIDI LEARN again when done. Right-click a control for Learn / Clear.</li>
+</ol>
+<ul>
+  <li>The four panel knobs follow the display (like the hardware's knobs). To tie a controller knob to one parameter
+  instead, right-click the panel knob while that parameter is shown and choose <i>MIDI Learn: (parameter) only</i>.
+  Faders are learned directly.</li>
+  <li>Buttons react when the controller button is pressed. An endless encoder or a normal knob can drive the encoder;
+  right-click the encoder in learn mode to link its press.</li>
+  <li>Links are saved with the project. Right-click MIDI LEARN to save them as the default for new Dzira instances,
+  load the default, or clear all. Learned controls work with the plugin window closed.</li>
+</ul>
+
+<h2 id="starter">16. Starter kits and patterns</h2>
+<p>Dzira comes with eight kits and eight pattern sets, copied into <code>Documents\Dzira</code> the first time you
+open a file list. They never overwrite your files, and a starter file you delete doesn't come back.</p>
+<table>
+  <tr><th>Kit</th><th>Pattern set</th><th>Tempo</th><th>Character</th></tr>
+  <tr><td>DEEPHOUS</td><td>HOUSE</td><td>~122</td><td>round kick, conga, rim, clap, swung hats</td></tr>
+  <tr><td>TECHNO</td><td>TECHNO</td><td>~130</td><td>long driven kick, zap, metallic perc in 12 steps</td></tr>
+  <tr><td>INDUSTRL</td><td>TECHNO</td><td>~132</td><td>distorted, crushed, harsh clap</td></tr>
+  <tr><td>BREAKS</td><td>BREAKS, DNB</td><td>~136 / ~172</td><td>tight kick, cracking snare, ride</td></tr>
+  <tr><td>BOOMBAP</td><td>HIPHOP</td><td>~90</td><td>dusty, sample-rate reduced, heavy swing</td></tr>
+  <tr><td>ELECTRO</td><td>ELECTRO</td><td>~124</td><td>booming kick, zap tom, cowbell-ish perc</td></tr>
+  <tr><td>MINIMAL</td><td>MINIMAL</td><td>~124</td><td>clicky; chance steps and odd lengths</td></tr>
+  <tr><td>TRAP</td><td>TRAP</td><td>~140</td><td>long 808-style boom, hat rolls, half-time snare</td></tr>
+</table>
+<p>Each pattern set: 1 intro, 2 main groove, 3 variation, 4 fill, and a song that strings them together (switch on
+SONG MODE to hear it).</p>
+
+<div class="page"></div>
+<h2 id="ref">17. Quick reference</h2>
+<table>
+  <tr><th>Action</th><th>How</th></tr>
+  <tr><td>Edit a sound</td><td>VOICE button, SELECT page, knobs (SELECT again: parameters 5-8)</td></tr>
+  <tr><td>Fine edit</td><td>Encoder moves the cursor; click = edit mode</td></tr>
+  <tr><td>Step settings</td><td>VOICE twice (STEP), click a step; same step again = locks 2/2</td></tr>
+  <tr><td>Mute a voice</td><td>SHIFT + voice button; PERF voice buttons; GRID M</td></tr>
+  <tr><td>Copy</td><td>COPY, source, target (voice / step / pattern); GRID right-click slot or name</td></tr>
+  <tr><td>Clear</td><td>SHIFT+COPY, encoder picks track / pattern, click to confirm; GRID CLEAR twice</td></tr>
+  <tr><td>Track length</td><td>LAST STEP + step button (again: all tracks); GRID LENGTH</td></tr>
+  <tr><td>Load kit / morph kit / setup</td><td>KIT / MORPH / PROJECT, encoder, click</td></tr>
+  <tr><td>Load patterns</td><td>LOAD, TYP = pat, encoder, LOAD</td></tr>
+  <tr><td>Save</td><td>SAVE, TYP, name with knobs 2 and 3 (or right-click display), SAVE</td></tr>
+  <tr><td>Undo sound edits</td><td>SHIFT+13 RELOAD, twice</td></tr>
+  <tr><td>Play the song</td><td>SHIFT+PLAY, or GRID SONG MODE + PLAY / DAW</td></tr>
+  <tr><td>Live roll</td><td>PERF, hold steps 1-7; RLL = rate</td></tr>
+  <tr><td>Morph</td><td>MORPH (pick kit), PERF, XFD</td></tr>
+  <tr><td>FX</td><td>Voice MIX 2/2 OUT = FX; FX page TYP, D/W</td></tr>
+</table>
+<table>
+  <tr><th>SHIFT + step</th><th>Function</th><th>SHIFT + step</th><th>Function</th></tr>
+  <tr><td>8</td><td>KIT</td><td>13</td><td>RELOAD</td></tr>
+  <tr><td>9</td><td>MORPH</td><td>14</td><td>LAST STEP</td></tr>
+  <tr><td>10</td><td>SONG</td><td>15</td><td>FX</td></tr>
+  <tr><td>11</td><td>PROJECT (setups)</td><td>16</td><td>PATTERN</td></tr>
+  <tr><td>12</td><td>CONFIG</td><td></td><td></td></tr>
+</table>
+
+<h2 id="trouble">18. Troubleshooting</h2>
+<table>
+  <tr><th>Problem</th><th>Try</th></tr>
+  <tr><td>No sound</td><td>Something must trigger Dzira: steps + PLAY / the DAW, or MIDI notes. Check SOURCE (INTERNAL
+  ignores MIDI drum notes), mutes / solos, the faders and MAIN.</td></tr>
+  <tr><td>The pattern doesn't play with the DAW</td><td>SOURCE must be INTERNAL or BOTH (MIDI plays patterns only from
+  trigger keys). Check the selected slot isn't empty.</td></tr>
+  <tr><td>The LFO does nothing</td><td>Its DST is <i>Off</i> or FRQ / MOD is 0 (the display shows "NO DST").</td></tr>
+  <tr><td>A knob does nothing</td><td>The page may have nothing on that knob (shown as dimmed); some parameters aren't
+  available (shown "---").</td></tr>
+  <tr><td>Dzira doesn't appear in the DAW</td><td>Rescan plugins. Remove an old <code>Elixir.vst3</code> from the
+  VST3 folder (the installer does this).</td></tr>
+  <tr><td>Windows warns about the installer</td><td>The installer isn't code-signed. Choose <i>More info &gt; Run anyway</i>
+  if you downloaded it from the Dzira GitHub page.</td></tr>
+  <tr><td>FX makes no difference</td><td>D/W is 0 by default, and voices must be routed to the FX (MIX 2/2, OUT = FX).</td></tr>
+</table>
+
+<h2 id="credits">19. Credits and licence</h2>
+<p>Dzira's sound engine, sequencer timing, kits and FX are a port of the open-source <b>LXR-02</b> drum machine
+firmware by <b>Erica Synths</b> and <b>Sonic Potions</b> (Julian Schmidt), used under the GNU General Public License
+v3. Dzira is a separate, modified program: it is not made by, affiliated with or endorsed by Erica Synths. "LXR" and
+"LXR-02" are used only to state compatibility.</p>
+<p>Dzira is free software under the <b>GNU GPL v3</b>; the source code is at
+<a href="https://github.com/LexLongcoding/Dzira">github.com/LexLongcoding/Dzira</a>. It comes with no warranty.
+Built with JUCE (AGPLv3). Fonts: Space Grotesk, Inter and JetBrains Mono (SIL Open Font License 1.1).
+The firmware's click samples come from the sources noted in the firmware source.</p>
+
+</body>
+</html>
