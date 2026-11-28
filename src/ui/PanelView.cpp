@@ -843,6 +843,139 @@ void PanelView::showFaderMenu (int fader)
                      });
 }
 
+namespace
+{
+    /** Line-art lab scene (Dzira's own drawing): a beaker bubbling on a burner and tripod, a flask on the
+        left, a rack of test tubes on the right. Drawn in a 520 x 124 box and scaled into `area`. */
+    void drawLabArt (juce::Graphics& g, juce::Rectangle<float> area)
+    {
+        const float sc = juce::jmin (area.getWidth() / 520.0f, area.getHeight() / 124.0f);
+        const auto tf = juce::AffineTransform::scale (sc).translated (area.getCentreX() - 260.0f * sc, area.getCentreY() - 62.0f * sc);
+        const auto line = theme::accent.withAlpha (0.42f);
+        const auto liquid = theme::accent.withAlpha (0.13f);
+        const juce::PathStrokeType stroke (1.6f * juce::jmax (0.7f, sc), juce::PathStrokeType::curved, juce::PathStrokeType::rounded);
+
+        juce::Path lines, fills, bubbles;
+
+        // bench
+        lines.startNewSubPath (70.0f, 120.0f);
+        lines.lineTo (450.0f, 120.0f);
+
+        // tripod with gauze
+        lines.startNewSubPath (214.0f, 120.0f); lines.lineTo (228.0f, 66.0f);
+        lines.startNewSubPath (306.0f, 120.0f); lines.lineTo (292.0f, 66.0f);
+        lines.startNewSubPath (220.0f, 66.0f);  lines.lineTo (300.0f, 66.0f);
+        lines.startNewSubPath (226.0f, 70.0f);  lines.lineTo (294.0f, 70.0f);
+
+        // burner: foot, tube, air collar, flame
+        lines.addRoundedRectangle (240.0f, 114.0f, 40.0f, 6.0f, 2.0f);
+        lines.addRectangle (254.0f, 88.0f, 12.0f, 26.0f);
+        lines.addRectangle (252.0f, 100.0f, 16.0f, 5.0f);
+        juce::Path flame;
+        flame.startNewSubPath (260.0f, 87.0f);
+        flame.cubicTo (250.0f, 86.0f, 251.0f, 78.0f, 255.0f, 75.0f);
+        flame.cubicTo (258.0f, 73.0f, 258.0f, 69.0f, 260.0f, 67.0f);
+        flame.cubicTo (262.0f, 70.0f, 268.0f, 75.0f, 266.0f, 81.0f);
+        flame.cubicTo (265.0f, 85.0f, 263.0f, 87.0f, 260.0f, 87.0f);
+        lines.addPath (flame);
+        juce::Path inner;
+        inner.startNewSubPath (260.0f, 85.0f);
+        inner.cubicTo (256.0f, 84.0f, 257.0f, 79.0f, 260.0f, 75.0f);
+        inner.cubicTo (262.0f, 79.0f, 264.0f, 84.0f, 260.0f, 85.0f);
+        lines.addPath (inner);
+
+        // beaker on the gauze, with spout, marks and bubbling liquid
+        lines.startNewSubPath (229.0f, 10.0f);
+        lines.quadraticTo (234.0f, 11.0f, 235.0f, 16.0f);
+        lines.lineTo (236.0f, 62.0f);
+        lines.quadraticTo (236.0f, 65.0f, 239.0f, 65.0f);
+        lines.lineTo (281.0f, 65.0f);
+        lines.quadraticTo (284.0f, 65.0f, 284.0f, 62.0f);
+        lines.lineTo (285.0f, 12.0f);
+        for (float y : { 26.0f, 36.0f, 46.0f })
+        {
+            lines.startNewSubPath (277.0f, y);
+            lines.lineTo (283.0f, y);
+        }
+        juce::Path beakerLiquid;
+        beakerLiquid.startNewSubPath (235.6f, 38.0f);
+        beakerLiquid.quadraticTo (247.0f, 34.0f, 259.0f, 38.0f);
+        beakerLiquid.quadraticTo (271.0f, 42.0f, 284.4f, 38.0f);
+        beakerLiquid.lineTo (284.0f, 62.0f);
+        beakerLiquid.quadraticTo (284.0f, 64.0f, 281.0f, 64.0f);
+        beakerLiquid.lineTo (239.0f, 64.0f);
+        beakerLiquid.quadraticTo (236.0f, 64.0f, 236.0f, 62.0f);
+        beakerLiquid.closeSubPath();
+        fills.addPath (beakerLiquid);
+        lines.startNewSubPath (235.6f, 38.0f);
+        lines.quadraticTo (247.0f, 34.0f, 259.0f, 38.0f);
+        lines.quadraticTo (271.0f, 42.0f, 284.4f, 38.0f);
+        for (auto b : { juce::Point<float> (248.0f, 54.0f), { 262.0f, 49.0f }, { 271.0f, 57.0f }, { 255.0f, 44.0f } })
+            bubbles.addEllipse (b.x - 2.5f, b.y - 2.5f, 5.0f, 5.0f);
+        for (auto b : { juce::Point<float> (252.0f, 24.0f), { 264.0f, 14.0f }, { 258.0f, 2.0f } })
+            bubbles.addEllipse (b.x - 2.0f, b.y - 2.0f, 4.0f, 4.0f);
+
+        // flask on the left: neck, cone, liquid, a wisp above
+        lines.startNewSubPath (142.0f, 40.0f);
+        lines.lineTo (142.0f, 62.0f);
+        lines.lineTo (118.0f, 112.0f);
+        lines.quadraticTo (116.0f, 119.0f, 123.0f, 119.0f);
+        lines.lineTo (177.0f, 119.0f);
+        lines.quadraticTo (184.0f, 119.0f, 182.0f, 112.0f);
+        lines.lineTo (158.0f, 62.0f);
+        lines.lineTo (158.0f, 40.0f);
+        lines.startNewSubPath (138.0f, 40.0f); lines.lineTo (162.0f, 40.0f);
+        juce::Path flaskLiquid;
+        flaskLiquid.startNewSubPath (130.5f, 92.0f);
+        flaskLiquid.lineTo (169.5f, 92.0f);
+        flaskLiquid.lineTo (181.0f, 113.0f);
+        flaskLiquid.quadraticTo (182.0f, 118.0f, 177.0f, 118.0f);
+        flaskLiquid.lineTo (123.0f, 118.0f);
+        flaskLiquid.quadraticTo (118.0f, 118.0f, 119.0f, 113.0f);
+        flaskLiquid.closeSubPath();
+        fills.addPath (flaskLiquid);
+        lines.startNewSubPath (130.5f, 92.0f); lines.lineTo (169.5f, 92.0f);
+        lines.startNewSubPath (150.0f, 34.0f);
+        lines.cubicTo (144.0f, 26.0f, 156.0f, 20.0f, 150.0f, 12.0f);
+        for (auto b : { juce::Point<float> (142.0f, 104.0f), { 158.0f, 110.0f }, { 150.0f, 99.0f } })
+            bubbles.addEllipse (b.x - 2.0f, b.y - 2.0f, 4.0f, 4.0f);
+
+        // test tube rack on the right with three tubes
+        lines.startNewSubPath (338.0f, 74.0f); lines.lineTo (432.0f, 74.0f);
+        lines.startNewSubPath (338.0f, 96.0f); lines.lineTo (432.0f, 96.0f);
+        lines.startNewSubPath (342.0f, 74.0f); lines.lineTo (342.0f, 120.0f);
+        lines.startNewSubPath (428.0f, 74.0f); lines.lineTo (428.0f, 120.0f);
+        const float tubeX[] = { 358.0f, 385.0f, 412.0f };
+        const float tubeTop[] = { 40.0f, 30.0f, 46.0f };
+        const float level[] = { 70.0f, 58.0f, 80.0f };
+        for (int i = 0; i < 3; ++i)
+        {
+            const float x = tubeX[i], top = tubeTop[i], bottom = 108.0f;
+            juce::Path tube;
+            tube.startNewSubPath (x - 6.0f, top);
+            tube.lineTo (x - 6.0f, bottom);
+            tube.addCentredArc (x, bottom, 6.0f, 6.0f, 0.0f, -juce::MathConstants<float>::halfPi, juce::MathConstants<float>::halfPi);
+            tube.lineTo (x + 6.0f, top);
+            lines.addPath (tube);
+            lines.startNewSubPath (x - 8.0f, top); lines.lineTo (x + 8.0f, top);
+            juce::Path fill;
+            fill.startNewSubPath (x - 5.2f, level[i]);
+            fill.lineTo (x + 5.2f, level[i]);
+            fill.lineTo (x + 5.2f, bottom);
+            fill.addCentredArc (x, bottom, 5.2f, 5.2f, 0.0f, juce::MathConstants<float>::halfPi, -juce::MathConstants<float>::halfPi);
+            fill.closeSubPath();
+            fills.addPath (fill);
+            lines.startNewSubPath (x - 5.2f, level[i]); lines.lineTo (x + 5.2f, level[i]);
+        }
+
+        g.setColour (liquid);
+        g.fillPath (fills, tf);
+        g.setColour (line);
+        g.strokePath (lines, stroke, tf);
+        g.strokePath (bubbles, stroke, tf);
+    }
+}
+
 void PanelView::paint (juce::Graphics& g)
 {
     auto r = getLocalBounds().toFloat();
@@ -870,6 +1003,9 @@ void PanelView::paint (juce::Graphics& g)
     caption (volumeCaption, "V O L U M E", juce::Justification::centredLeft);
     caption (voiceCaption, "V O I C E", juce::Justification::centred);
     caption (barCaption, "B A R", juce::Justification::centred);
+
+    // fills the space between the knobs and SELECT
+    drawLabArt (g, juce::Rectangle<float> (22.0f, 392.0f, 520.0f, 118.0f));
     caption (fnCaption, "S H I F T   F U N C T I O N S   ( O N E   C L I C K )", juce::Justification::centredLeft);
 
     g.setColour (theme::muted);
