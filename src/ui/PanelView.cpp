@@ -960,7 +960,7 @@ namespace
             juce::Path tube;
             tube.startNewSubPath (x - 6.0f, top);
             tube.lineTo (x - 6.0f, bottom);
-            tube.addCentredArc (x, bottom, 6.0f, 6.0f, 0.0f, -juce::MathConstants<float>::halfPi, juce::MathConstants<float>::halfPi);
+            tube.addCentredArc (x, bottom, 6.0f, 6.0f, 0.0f, 1.5f * juce::MathConstants<float>::pi, 0.5f * juce::MathConstants<float>::pi);   // round bottom (through 6 o'clock)
             tube.lineTo (x + 6.0f, top);
             lines.addPath (tube);
             lines.startNewSubPath (x - 8.0f, top); lines.lineTo (x + 8.0f, top);
@@ -968,7 +968,7 @@ namespace
             fill.startNewSubPath (x - 5.2f, level[i]);
             fill.lineTo (x + 5.2f, level[i]);
             fill.lineTo (x + 5.2f, bottom);
-            fill.addCentredArc (x, bottom, 5.2f, 5.2f, 0.0f, juce::MathConstants<float>::halfPi, -juce::MathConstants<float>::halfPi);
+            fill.addCentredArc (x, bottom, 5.2f, 5.2f, 0.0f, 0.5f * juce::MathConstants<float>::pi, 1.5f * juce::MathConstants<float>::pi);
             fill.closeSubPath();
             fills.addPath (fill);
             lines.startNewSubPath (x - 5.2f, level[i]); lines.lineTo (x + 5.2f, level[i]);
