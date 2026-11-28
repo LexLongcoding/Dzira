@@ -2,7 +2,7 @@
 
 (Formerly called "Elixir". Projects saved with Elixir open with Dzira.)
 
-A drum synthesizer plugin (VST3, Windows 64-bit). Six synthesized voices (three drums, snare,
+A drum synthesizer plugin (VST3, Windows 64-bit and Linux). Six synthesized voices (three drums, snare,
 cymbal/clap, hihat), a 16-pattern step sequencer locked to your DAW, kits, morph and an FX bus,
 with a front panel modelled on the hardware it comes from.
 
@@ -55,6 +55,9 @@ cmake -B build -G "Visual Studio 17 2022" -A x64
 cmake --build build --config Release
 powershell -ExecutionPolicy Bypass -File tools\make_release.ps1     # makes the zip + Dzira-Setup.exe (Inno Setup 6)
 ```
+
+Linux (x86-64, VST3 + standalone): install the packages listed at the top of `tools/make_linux.sh`, then
+`bash tools/make_linux.sh` builds, tests and writes `Dzira-Linux.tar.gz` (see INSTALL.txt inside).
 
 Tests (all plain console programs in `build/Release`): `elixir_seqtest` (sequencer timing),
 `elixir_learntest` (MIDI Learn), `elixir_lfotest` (LFO end to end), `elixir_kittest` (kits, presets,

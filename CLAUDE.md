@@ -302,8 +302,14 @@ Elixir/
     builds a no-admin variant installing into <dir> (tested: install, Elixir.vst3 removed, uninstall clean).
     make_release.ps1 also writes Desktop\Dzira-Setup.exe (version from CMakeLists).
 - [x] Milestone 7 done (Nov 27 2026).
-- Linux: code has no Windows-only parts (JUCE). WSL Ubuntu-22.04 exists on the build PC but has no g++/cmake
-  and sudo needs the owner's password; not built yet.
+- Linux (Nov 27 2026): builds in WSL Ubuntu-22.04 (GCC 11, CMake 3.22; owner installed the apt packages).
+  `tools/make_linux.sh [outdir]` (JUCE_SRC=... skips the download) -> build-linux/, runs the 4 test programs,
+  writes Dzira-Linux.tar.gz (Dzira.vst3, standalone, INSTALL.txt). Working copy for WSL: ~/dzira (git clone
+  of this repo, `git pull` to update), JUCE copy ~/juce-src. All tests pass on Linux; firmware comparison
+  39/39 (33 bit-identical) as on Windows; standalone opens under WSLg. Not tried in a Linux DAW.
+  Only fix needed: fx_render.cpp lacked <memory>.
+- Firmware comparison has 39 cases (earlier "61 of 61" counted 22 stale Milestone 3 files in build/compare;
+  removed Nov 27 2026).
 - Firmware: `third_party/lxr02-firmware` = github.com/erica-synths/lxr-desktop-app (submodule).
   License **GPL-3.0-only** plus section 7 terms: no use of "Erica Synths"/"LXR"/"LXR-02" names
   or logos implying affiliation (truthful compatibility statements OK); modified versions must be
