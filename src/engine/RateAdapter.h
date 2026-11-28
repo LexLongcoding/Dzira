@@ -21,7 +21,14 @@ namespace elixir
 
         void render (float* left, float* right, int n) noexcept { render (left, right, nullptr, nullptr, n); }
         /** left2 / right2: the second stereo output, or null when the host hasn't enabled it. */
-        void render (float* left, float* right, float* left2, float* right2, int n) noexcept;
+        void render (float* left, float* right, float* left2, float* right2, int n) noexcept
+        {
+            SoundEngine::OutputSet o;
+            o.left[0] = left; o.right[0] = right; o.left[1] = left2; o.right[1] = right2;
+            render (o, n);
+        }
+        /** All outputs (main, second, the voices' own; see SoundEngine::OutputSet). */
+        void render (const SoundEngine::OutputSet& outputs, int n) noexcept;
 
         /** Latency added by the resampler, in host samples (0 when running natively). */
         int getLatencySamples() const noexcept { return latency; }
@@ -43,7 +50,7 @@ namespace elixir
         int64_t outCount = 0;           // host samples produced
         int64_t inCount = 0;            // engine samples generated
         std::vector<float> table;       // (kPhases + 1) x (2 * kHalfTaps)
-        std::vector<float> ringL, ringR, ring2L, ring2R;
-        bool auxOn = false;
+        std::vector<float> ringL[SoundEngine::kNumOutputs], ringR[SoundEngine::kNumOutputs];
+        bool active[SoundEngine::kNumOutputs] {};   // outputs the engine is rendering into the rings
     };
 }

@@ -18,7 +18,14 @@ namespace
 ElixirProcessor::ElixirProcessor()
     : AudioProcessor (BusesProperties()
                           .withOutput ("Main", juce::AudioChannelSet::stereo(), true)
-                          .withOutput ("Out 2", juce::AudioChannelSet::stereo(), false)),   // the LXR's St2
+                          .withOutput ("Out 2", juce::AudioChannelSet::stereo(), false)     // the LXR's St2
+                          // multi-out: each voice on its own output when the DAW switches it on
+                          .withOutput ("Drum 1", juce::AudioChannelSet::stereo(), false)
+                          .withOutput ("Drum 2", juce::AudioChannelSet::stereo(), false)
+                          .withOutput ("Drum 3", juce::AudioChannelSet::stereo(), false)
+                          .withOutput ("Snare", juce::AudioChannelSet::stereo(), false)
+                          .withOutput ("Cym-Clap", juce::AudioChannelSet::stereo(), false)
+                          .withOutput ("HiHat", juce::AudioChannelSet::stereo(), false)),
       parameters (*this, nullptr, "ElixirState", elixir::createParameterLayout())
 {
     for (const auto& spec : elixir::soundParams())
@@ -62,10 +69,10 @@ bool ElixirProcessor::isBusesLayoutSupported (const BusesLayout& layouts) const
     const auto& out = layouts.getMainOutputChannelSet();
     if (out != juce::AudioChannelSet::stereo() && out != juce::AudioChannelSet::mono())
         return false;
-    // second output ("St2" on the hardware): off or stereo
-    if (layouts.outputBuses.size() > 1)
+    // second output ("St2" on the hardware) and the voices' own outputs: each off or stereo
+    for (int b = 1; b < layouts.outputBuses.size(); ++b)
     {
-        const auto& aux = layouts.outputBuses.getReference (1);
+        const auto& aux = layouts.outputBuses.getReference (b);
         if (! aux.isDisabled() && aux != juce::AudioChannelSet::stereo())
             return false;
     }
@@ -112,17 +119,17 @@ void ElixirProcessor::renderSegment (juce::AudioBuffer<float>& buffer, int start
     if (end <= start)
         return;
 
-    // the second output, when the host has enabled it
-    float* left2 = nullptr;
-    float* right2 = nullptr;
-    if (getBusCount (false) > 1)
-        if (auto* aux = getBus (false, 1); aux != nullptr && aux->isEnabled() && aux->getNumberOfChannels() == 2)
+    // the second output and the voices' own outputs, when the host has enabled them
+    elixir::SoundEngine::OutputSet outs;
+    const int numBuses = juce::jmin (getBusCount (false), elixir::SoundEngine::kNumOutputs);
+    for (int b = 1; b < numBuses; ++b)
+        if (auto* aux = getBus (false, b); aux != nullptr && aux->isEnabled() && aux->getNumberOfChannels() == 2)
         {
-            const int c0 = getChannelIndexInProcessBlockBuffer (false, 1, 0);
+            const int c0 = getChannelIndexInProcessBlockBuffer (false, b, 0);
             if (c0 + 1 < buffer.getNumChannels())
             {
-                left2 = buffer.getWritePointer (c0, start);
-                right2 = buffer.getWritePointer (c0 + 1, start);
+                outs.left[b] = buffer.getWritePointer (c0, start);
+                outs.right[b] = buffer.getWritePointer (c0 + 1, start);
             }
         }
 
@@ -131,15 +138,23 @@ void ElixirProcessor::renderSegment (juce::AudioBuffer<float>& buffer, int start
 
     if (right != nullptr)
     {
-        adapter.render (left, right, left2, right2, end - start);
+        outs.left[0] = left;
+        outs.right[0] = right;
+        adapter.render (outs, end - start);
         return;
     }
 
+    // mono main output: render stereo and fold it down
     float tmp[512];
     for (int pos = 0; pos < end - start; pos += 512)
     {
         const int n = std::min (512, end - start - pos);
-        adapter.render (left + pos, tmp, left2 != nullptr ? left2 + pos : nullptr, right2 != nullptr ? right2 + pos : nullptr, n);
+        auto part = outs;
+        part.left[0] = left + pos;
+        part.right[0] = tmp;
+        for (int b = 1; b < elixir::SoundEngine::kNumOutputs; ++b)
+            if (outs.has (b)) { part.left[b] += pos; part.right[b] += pos; }
+        adapter.render (part, n);
         for (int i = 0; i < n; ++i)
             left[pos + i] = 0.5f * (left[pos + i] + tmp[i]);
     }

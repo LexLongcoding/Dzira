@@ -471,7 +471,7 @@ namespace elixir
         }
     }
 
-    void SoundEngine::render16 (int16_t* dac1, int16_t* dac2, int n) noexcept
+    void SoundEngine::render16 (int16_t* dac1, int16_t* dac2, int16_t* const* voiceDacs, int n) noexcept
     {
         int16_t buf[kMaxTickLength];
         int16_t aux[2 * kMaxTickLength];
@@ -489,6 +489,14 @@ namespace elixir
             std::fill (o1, o1 + 2 * m, (int16_t) 0);
             std::fill (o2, o2 + 2 * m, (int16_t) 0);
             std::fill (fxBuf, fxBuf + 2 * m, (int16_t) 0);
+            int16_t* own[kNumVoices] {};
+            if (voiceDacs != nullptr)
+                for (int v = 0; v < kNumVoices; ++v)
+                    if (voiceDacs[v] != nullptr)
+                    {
+                        own[v] = voiceDacs[v] + 2 * done;
+                        std::fill (own[v], own[v] + 2 * m, (int16_t) 0);
+                    }
 
             for (int v = 0; v < kNumVoices; ++v)
             {
@@ -511,6 +519,11 @@ namespace elixir
                     case RouteL2:  mono = o2; break;
                     case RouteR2:  mono = o2 + 1; break;
                     default: break;   // out of range: not routed anywhere (as in the firmware)
+                }
+                if (own[v] != nullptr)
+                {
+                    stereo = own[v];   // multi-out: the voice's own output takes it (like a plugged-in jack)
+                    mono = nullptr;
                 }
                 if (stereo != nullptr)
                     for (int i = 0; i < m; ++i)
@@ -548,25 +561,29 @@ namespace elixir
         auxAvailable = aux;
     }
 
-    void SoundEngine::render (float* left, float* right, float* left2, float* right2, int n) noexcept
+    void SoundEngine::render (const OutputSet& out, int n) noexcept
     {
-        int16_t d1[2 * 512], d2[2 * 512];
-        auxAvailable = left2 != nullptr && right2 != nullptr;
+        int16_t d[kNumOutputs][2 * 512];
+        auxAvailable = out.has (1);
+        int16_t* voiceDacs[kNumVoices] {};
+        bool anyVoice = false;
+        for (int v = 0; v < kNumVoices; ++v)
+            if (out.has (2 + v)) { voiceDacs[v] = d[2 + v]; anyVoice = true; }
+
         for (int pos = 0; pos < n; pos += 512)
         {
             const int m = std::min (512, n - pos);
-            render16 (d1, auxAvailable ? d2 : nullptr, m);
-            for (int i = 0; i < m; ++i)
+            render16 (d[0], auxAvailable ? d[1] : nullptr, anyVoice ? voiceDacs : nullptr, m);
+            for (int o = 0; o < kNumOutputs; ++o)
             {
-                left[pos + i] = d1[2 * i] / 32768.f;
-                right[pos + i] = d1[2 * i + 1] / 32768.f;
-            }
-            if (auxAvailable)
+                if (! out.has (o))
+                    continue;
                 for (int i = 0; i < m; ++i)
                 {
-                    left2[pos + i] = d2[2 * i] / 32768.f;
-                    right2[pos + i] = d2[2 * i + 1] / 32768.f;
+                    out.left[o][pos + i] = d[o][2 * i] / 32768.f;
+                    out.right[o][pos + i] = d[o][2 * i + 1] / 32768.f;
                 }
+            }
         }
     }
 }

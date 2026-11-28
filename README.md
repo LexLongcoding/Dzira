@@ -31,7 +31,8 @@ writes kit files (`.SND`) in the LXR-02's format.
   `Documents\Dzira`; morph between two kits.
 - **FX bus:** distortion (tube, fold, clip), ring modulator, compressor, delay / ping-pong.
 - **Outputs:** per-voice routing to the main output, a second stereo output ("Out 2"), single
-  channels or the FX bus.
+  channels or the FX bus; plus multi-out: switch on a voice's own output in the DAW (Drum 1, Drum 2,
+  Drum 3, Snare, Cym-Clap, HiHat) and that voice plays there on its own.
 
 ## Installing
 

@@ -283,8 +283,12 @@ Elixir/
     now VEL PRB FLM SHF | DS1 VA1 DS2 VA2 (NTE dropped: not available anyway); the selected step again flips
     1/2 <-> 2/2; picking a parameter starts at its current value. GRID: "P" badge, right-click > Parameter
     locks (shows them, Edit on the PANEL = jumps to STEP 2/2, Clear). State "<track>_locks" hex.
-  - Not done in M7: per-voice multi-out (beyond the LXR's St1/St2), 
-    PERF roll, RELOAD; an Inno Setup installer (Inno isn't installed; the .cmd covers it).
+  - Multi-out (Nov 27 2026): 6 more stereo buses after Out 2 ("Drum 1".."HiHat", off by default). A voice
+    whose bus is on plays only there (panned, dry; overrides its OUT routing, like a plugged-in jack).
+    `SoundEngine::OutputSet` (8 outputs) through `render16(dac1, dac2, voiceDacs, n)`; RateAdapter keeps a
+    ring per output and resamples only the active ones. MAIN fader scales every output. kittest checks it
+    at 44.1 and 48 kHz. (check_rates' LFO / velo_filter differences between rates are pre-existing.)
+  - Not done in M7: PERF roll, RELOAD; an Inno Setup installer (Inno isn't installed; the .cmd covers it).
 - Firmware: `third_party/lxr02-firmware` = github.com/erica-synths/lxr-desktop-app (submodule).
   License **GPL-3.0-only** plus section 7 terms: no use of "Erica Synths"/"LXR"/"LXR-02" names
   or logos implying affiliation (truthful compatibility statements OK); modified versions must be

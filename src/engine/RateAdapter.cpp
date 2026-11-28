@@ -64,10 +64,11 @@ namespace elixir
                 table[(size_t) (p * 2 * kHalfTaps + k)] = (float) (h[(size_t) k] / sum);   // unity gain
         }
 
-        ringL.assign (kRing, 0.f);
-        ringR.assign (kRing, 0.f);
-        ring2L.assign (kRing, 0.f);
-        ring2R.assign (kRing, 0.f);
+        for (int o = 0; o < SoundEngine::kNumOutputs; ++o)
+        {
+            ringL[o].assign (kRing, 0.f);
+            ringR[o].assign (kRing, 0.f);
+        }
     }
 
     void RateAdapter::generateUpTo (int64_t count) noexcept
@@ -76,10 +77,14 @@ namespace elixir
         {
             const int pos = (int) (inCount & (kRing - 1));
             const int n = (int) std::min<int64_t> ({ count - inCount, kRing - pos, 512 });
-            if (auxOn)
-                engine.render (ringL.data() + pos, ringR.data() + pos, ring2L.data() + pos, ring2R.data() + pos, n);
-            else
-                engine.render (ringL.data() + pos, ringR.data() + pos, n);
+            SoundEngine::OutputSet o;
+            for (int k = 0; k < SoundEngine::kNumOutputs; ++k)
+                if (k == 0 || active[k])
+                {
+                    o.left[k] = ringL[k].data() + pos;
+                    o.right[k] = ringR[k].data() + pos;
+                }
+            engine.render (o, n);
             inCount += n;
         }
     }
@@ -97,26 +102,37 @@ namespace elixir
         engine.trigger (track, velocity);
     }
 
-    void RateAdapter::render (float* left, float* right, float* left2, float* right2, int n) noexcept
+    void RateAdapter::render (const SoundEngine::OutputSet& outputs, int n) noexcept
     {
-        auxOn = left2 != nullptr && right2 != nullptr;
+        for (int k = 1; k < SoundEngine::kNumOutputs; ++k)
+            active[k] = outputs.has (k);
         if (! resampling)
         {
-            engine.render (left, right, left2, right2, n);
+            engine.render (outputs, n);
             outCount += n;
             return;
         }
 
         // keep each pass well inside the history buffer
         constexpr int kChunk = 1024;
-        while (n > kChunk)
+        if (n > kChunk)
         {
-            render (left, right, left2, right2, kChunk);
-            left += kChunk;
-            right += kChunk;
-            if (auxOn) { left2 += kChunk; right2 += kChunk; }
-            n -= kChunk;
+            auto part = outputs;
+            while (n > kChunk)
+            {
+                render (part, kChunk);
+                for (int k = 0; k < SoundEngine::kNumOutputs; ++k)
+                    if (part.has (k)) { part.left[k] += kChunk; part.right[k] += kChunk; }
+                n -= kChunk;
+            }
+            render (part, n);
+            return;
         }
+
+        int list[SoundEngine::kNumOutputs];
+        int numActive = 0;
+        for (int k = 0; k < SoundEngine::kNumOutputs; ++k)
+            if (outputs.has (k)) list[numActive++] = k;
 
         // engine samples needed for the last output of this block
         generateUpTo ((int64_t) std::floor ((outCount + n - 1) * step) + 1);
@@ -130,7 +146,7 @@ namespace elixir
             const int p = (int) phasePos;
             const float mix = (float) (phasePos - p);
 
-            float l = 0.f, r = 0.f, l2 = 0.f, r2 = 0.f;
+            float l[SoundEngine::kNumOutputs] {}, r[SoundEngine::kNumOutputs] {};
             for (int k = 0; k < 2 * kHalfTaps; ++k)
             {
                 const int64_t idx = i0 + k - kHalfTaps + 1;
@@ -138,20 +154,16 @@ namespace elixir
                     continue;
                 const float c = tap (p, k) + mix * (tap (p + 1, k) - tap (p, k));
                 const auto ri = (size_t) (idx & (kRing - 1));
-                l += c * ringL[ri];
-                r += c * ringR[ri];
-                if (auxOn)
+                for (int a = 0; a < numActive; ++a)
                 {
-                    l2 += c * ring2L[ri];
-                    r2 += c * ring2R[ri];
+                    l[a] += c * ringL[list[a]][ri];
+                    r[a] += c * ringR[list[a]][ri];
                 }
             }
-            left[j] = l;
-            right[j] = r;
-            if (auxOn)
+            for (int a = 0; a < numActive; ++a)
             {
-                left2[j] = l2;
-                right2[j] = r2;
+                outputs.left[list[a]][j] = l[a];
+                outputs.right[list[a]][j] = r[a];
             }
         }
         outCount += n;

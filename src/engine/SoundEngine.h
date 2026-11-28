@@ -21,6 +21,17 @@ namespace elixir
     {
     public:
         static constexpr int kNumVoices = 6;
+
+        /** Where render() writes: [0] main ("St1"), [1] second output ("St2"), [2 + voice] that voice's own
+            output (Dzira's multi-out). A null pair = that output is off. A voice whose own output is on
+            plays only there (panned, dry), whatever its OUT routing says. */
+        static constexpr int kNumOutputs = 2 + kNumVoices;
+        struct OutputSet
+        {
+            float* left[kNumOutputs] {};
+            float* right[kNumOutputs] {};
+            bool has (int o) const noexcept { return left[o] != nullptr && right[o] != nullptr; }
+        };
         static constexpr int kMaxTickLength = 1024;
 
         SoundEngine();
@@ -52,10 +63,18 @@ namespace elixir
             stereo output ("St2"; null if the host hasn't enabled it, then St2 / L2 / R2 fall back to
             the main output like the hardware does when nothing is plugged into those jacks). */
         void render (float* left, float* right, int n) noexcept { render (left, right, nullptr, nullptr, n); }
-        void render (float* left, float* right, float* left2, float* right2, int n) noexcept;
+        void render (float* left, float* right, float* left2, float* right2, int n) noexcept
+        {
+            OutputSet o;
+            o.left[0] = left; o.right[0] = right; o.left[1] = left2; o.right[1] = right2;
+            render (o, n);
+        }
+        void render (const OutputSet& outputs, int n) noexcept;
 
-        /** Render the firmware's 16-bit outputs, interleaved stereo (dac2 may be null). */
-        void render16 (int16_t* dac1, int16_t* dac2, int n) noexcept;
+        /** Render the firmware's 16-bit outputs, interleaved stereo (dac2 may be null). voiceDacs: 6
+            interleaved stereo buffers for the voices' own outputs (null array or entries = off). */
+        void render16 (int16_t* dac1, int16_t* dac2, int n) noexcept { render16 (dac1, dac2, nullptr, n); }
+        void render16 (int16_t* dac1, int16_t* dac2, int16_t* const* voiceDacs, int n) noexcept;
 
         /** Render the main output only, as two 16-bit channels (used by the comparison tool). */
         void render16 (int16_t* left, int16_t* right, int n, bool) noexcept;

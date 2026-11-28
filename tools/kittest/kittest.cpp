@@ -369,6 +369,43 @@ int main()
                "STEP page 2/2 sets a lock (starting at the knob's value), saved with the project");
     }
 
+    {
+        // multi-out: with the "Snare" output on, the snare plays only there; the kick stays on the main
+        // output. Checked at 44.1 kHz (engine runs natively) and 48 kHz (resampled).
+        bool ok = true;
+        for (double rate : { 44100.0, 48000.0 })
+        {
+            auto q = std::make_unique<ElixirProcessor>();
+            auto layout = q->getBusesLayout();
+            const bool hasBuses = layout.outputBuses.size() == 8;
+            if (hasBuses)
+                layout.outputBuses.getReference (5) = juce::AudioChannelSet::stereo();   // "Snare"
+            const bool layoutOk = hasBuses && q->setBusesLayout (layout);
+            q->prepareToPlay (rate, 512);
+            const int ch = q->getTotalNumOutputChannels();
+            const int snareCh = q->getChannelIndexInProcessBlockBuffer (false, 5, 0);
+            double mainKick = 0, mainSnare = 0, ownSnare = 0, ownKick = 0;
+            for (int part = 0; part < 2; ++part)        // part 0: kick only, part 1: snare only
+                for (int blk = 0; blk < 30; ++blk)
+                {
+                    juce::AudioBuffer<float> buffer (ch, 512);
+                    buffer.clear();
+                    juce::MidiBuffer midi;
+                    if (blk == 0) midi.addEvent (juce::MidiMessage::noteOn (10, part == 0 ? 36 : 38, (juce::uint8) 127), 0);
+                    q->processBlock (buffer, midi);
+                    for (int i = 0; i < 512; ++i)
+                    {
+                        const double m = buffer.getSample (0, i), own = snareCh < ch ? buffer.getSample (snareCh, i) : 0.0;
+                        (part == 0 ? mainKick : mainSnare) += m * m;
+                        (part == 0 ? ownKick : ownSnare) += own * own;
+                    }
+                }
+            std::printf ("  multi-out at %.0f Hz: kick main %.2f own %.4f | snare main %.4f own %.2f\n", rate, mainKick, ownKick, mainSnare, ownSnare);
+            ok = ok && layoutOk && mainKick > 1.0 && ownKick < 1.0e-6 && mainSnare < 1.0e-6 && ownSnare > 1.0;
+        }
+        check (ok, "multi-out: a voice with its own output switched on plays only there (44.1 and 48 kHz)");
+    }
+
     dir.deleteRecursively();
     std::printf ("\n%s (%d failed)\n", failures == 0 ? "ALL PASS" : "SOME FAILED", failures);
     return failures == 0 ? 0 : 1;
