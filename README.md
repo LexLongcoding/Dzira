@@ -36,8 +36,13 @@ writes kit files (`.SND`) in the LXR-02's format.
 
 ## Installing
 
-Unzip `Dzira-VST3.zip` and double-click **Install Dzira.cmd** (Windows asks for permission), or
-copy the `Dzira.vst3` folder into `C:\Program Files\Common Files\VST3` (delete an old `Elixir.vst3` there: same plugin, earlier name). Rescan plugins in your DAW.
+Run **Dzira-Setup.exe** (Windows asks for permission). It installs `Dzira.vst3` into
+`C:\Program Files\Common Files\VST3`, can also install the standalone app, removes an old `Elixir.vst3`
+(the same plugin under its earlier name), and adds an uninstaller to Windows Settings > Apps. Rescan
+plugins in your DAW.
+
+Without the installer: unzip `Dzira-VST3.zip` and double-click **Install Dzira.cmd**, or copy the
+`Dzira.vst3` folder into `C:\Program Files\Common Files\VST3` yourself.
 
 ## Building
 
@@ -48,7 +53,7 @@ automatically.
 git clone --recursive <this repository>
 cmake -B build -G "Visual Studio 17 2022" -A x64
 cmake --build build --config Release
-powershell -ExecutionPolicy Bypass -File tools\make_release.ps1     # makes the zip
+powershell -ExecutionPolicy Bypass -File tools\make_release.ps1     # makes the zip + Dzira-Setup.exe (Inno Setup 6)
 ```
 
 Tests (all plain console programs in `build/Release`): `elixir_seqtest` (sequencer timing),

@@ -213,7 +213,7 @@ Elixir/
     Not available (shown "---"): NTE/FLM/SHF per step, roll, morph, audio-out routing, KIT/SONG, LOAD/SAVE.
   - Fonts bundled from upstream (SIL OFL, licences in assets/fonts): Space Grotesk Bold, Inter
     3.19 Regular/SemiBold/Bold, JetBrains Mono Regular/SemiBold (static files, not variable).
-- [ ] Milestone 7: Polish (started Nov 26 2026, owner asleep; working through the list).
+- [x] Milestone 7: Polish (started Nov 26 2026, owner asleep; working through the list).
   - Kits/presets: kits ARE LXR .SND files (8-byte name + 247 bytes = kit[par], from presetManager.c),
     so hardware SD-card kits load and Elixir kits load on the hardware. Pattern sets `.elxpat` (XML),
     setups `.elixir` (full state XML). Folders: Documents/Elixir/Kits|Patterns|Setups.
@@ -296,7 +296,14 @@ Elixir/
   - RELOAD (SHIFT+13, firmware SEQ_RELOAD reloads the kit): asks once, then `reloadKit()` = back to the kit as
     last loaded / saved / opened with the project (`reloadPoint`). Pattern reload not done (no saved copy).
   - Owner confirmed in Cubase (Nov 27 2026): everything up to multi-out, live roll, RELOAD, SAVE TYP fix, tube art.
-  - Not done in M7: an Inno Setup installer (Inno isn't installed; the .cmd covers it).
+  - Windows installer (Nov 27 2026): Inno Setup 6.7 installed per-user with winget
+    (%LOCALAPPDATA%\Programs\Inno Setup 6\ISCC.exe). `installer/Dzira.iss`: Dzira.vst3 -> Common Files\VST3,
+    optional standalone app + shortcuts, removes Elixir.vst3, uninstaller, GPL licence page. `/DTestDir=<dir>`
+    builds a no-admin variant installing into <dir> (tested: install, Elixir.vst3 removed, uninstall clean).
+    make_release.ps1 also writes Desktop\Dzira-Setup.exe (version from CMakeLists).
+- [x] Milestone 7 done (Nov 27 2026).
+- Linux: code has no Windows-only parts (JUCE). WSL Ubuntu-22.04 exists on the build PC but has no g++/cmake
+  and sudo needs the owner's password; not built yet.
 - Firmware: `third_party/lxr02-firmware` = github.com/erica-synths/lxr-desktop-app (submodule).
   License **GPL-3.0-only** plus section 7 terms: no use of "Erica Synths"/"LXR"/"LXR-02" names
   or logos implying affiliation (truthful compatibility statements OK); modified versions must be
