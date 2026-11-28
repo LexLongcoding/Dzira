@@ -89,6 +89,7 @@ juce::Rectangle<float> GridView::muteRect (int track) const
 }
 
 juce::Rectangle<float> GridView::soloRect (int track) const { return muteRect (track).translated (48.0f, 0.0f); }
+juce::Rectangle<float> GridView::swingRect (int track) const { return muteRect (track).translated (96.0f, 0.0f); }
 
 juce::Rectangle<float> GridView::lengthRect (int track) const
 {
@@ -119,6 +120,7 @@ GridView::Hit GridView::hitAt (juce::Point<int> pi) const
         if (noteRect (t).contains (p)) return { Region::Note, t };
         if (muteRect (t).contains (p)) return { Region::Mute, t };
         if (soloRect (t).contains (p)) return { Region::Solo, t };
+        if (swingRect (t).contains (p)) return { Region::SwingOn, t };
         if (lengthRect (t).contains (p)) return { Region::Length, t };
         for (int c = 0; c < 16; ++c)
             if (cellRect (t, c).expanded (kColGap * 0.5f, 4.0f).contains (p)) return { Region::Cell, t, c };
@@ -454,6 +456,13 @@ void GridView::mouseDown (const juce::MouseEvent& e)
         }
         case Region::Mute: toggleParam (elixir::kMuteIds[drag.index]); break;
         case Region::Solo: toggleParam (elixir::kSoloIds[drag.index]); break;
+        case Region::SwingOn:
+        {
+            auto& sw = pattern().swing[drag.index];
+            sw = ! sw.load();
+            changed();
+            break;
+        }
         case Region::Length: if (popup) showLengthMenu (drag.index); break;
         case Region::Cell:
         {
@@ -558,6 +567,7 @@ void GridView::mouseMove (const juce::MouseEvent& e)
             case Region::Note:   setTooltip ("MIDI note that plays this voice: click to learn it from a pad or pick one"); break;
             case Region::Mute:   setTooltip ("Mute in the sequencer"); break;
             case Region::Solo:   setTooltip ("Solo in the sequencer (only soloed tracks play)"); break;
+            case Region::SwingOn: setTooltip ("Swing: lit = this line follows the pattern's SWING, off = it plays straight. Saved with the pattern."); break;
             case Region::Play:   setTooltip ("Play the pattern without starting the DAW"); break;
             case Region::Clear:  setTooltip ("Clear this pattern (click twice)"); break;
             case Region::Song:   setTooltip ("Song: click past the end to add the pattern shown; click an entry to change, insert or delete it"); break;
@@ -713,7 +723,7 @@ void GridView::paint (juce::Graphics& g)
     g.setColour (theme::muted);
     g.setFont (theme::ui (11.0f));
     g.drawText ("INSTRUMENT", (int) kLeft, 136, (int) kNameW, 16, juce::Justification::centredLeft);
-    g.drawText ("MUTE / SOLO", (int) (kLeft + kNameW + kGap), 136, (int) kMuteW, 16, juce::Justification::centredLeft);
+    g.drawText ("MUTE / SOLO / SWING", (int) (kLeft + kNameW + kGap), 136, (int) kMuteW, 16, juce::Justification::centredLeft);
     g.drawText ("LENGTH", (int) (w - kLeft - kLenW), 136, (int) kLenW, 16, juce::Justification::centred);
     for (int c = 0; c < 16; ++c)
     {
@@ -763,6 +773,7 @@ void GridView::paint (juce::Graphics& g)
         };
         roundButton (muteRect (t), muted, theme::danger, "M", hover.region == Region::Mute && hover.index == t);
         roundButton (soloRect (t), soloed, juce::Colour (0xffe8c547), "S", hover.region == Region::Solo && hover.index == t);
+        roundButton (swingRect (t), pat.swing[t].load(), theme::accent, "SW", hover.region == Region::SwingOn && hover.index == t);
 
         for (int c = 0; c < 16; ++c)
         {

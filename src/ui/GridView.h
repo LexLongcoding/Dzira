@@ -7,6 +7,7 @@
 //  - copy / paste: right-click a slot (whole pattern) or an instrument name (one line); the clipboard is
 //    shared by every Dzira in the project
 //  - instrument name: shows that voice on the PANEL; its note: pick a note or LEARN it from a pad
+//  - M / S / SW: mute, solo, swing (this line follows the pattern's swing; saved with the pattern)
 //  - length: drag up/down, mouse wheel or right-click for a list
 //  - slot: click selects it, right-click for its trigger key, copy, clear
 //  - SONG strip at the bottom: the song list (64 entries); click past the end adds the pattern shown,
@@ -31,7 +32,7 @@ public:
     void mouseWheelMove (const juce::MouseEvent&, const juce::MouseWheelDetails&) override;
 
 private:
-    enum class Region { None, Slot, Bar, Swing, Play, Clear, Name, Note, Mute, Solo, Cell, Length, ResetNotes, Song, SongToggle };
+    enum class Region { None, Slot, Bar, Swing, Play, Clear, Name, Note, Mute, Solo, SwingOn, Cell, Length, ResetNotes, Song, SongToggle };
     struct Hit { Region region = Region::None; int index = -1, column = -1; };
 
     void timerCallback() override;
@@ -41,6 +42,7 @@ private:
     juce::Rectangle<float> barRect (int bar) const;
     juce::Rectangle<float> muteRect (int track) const;
     juce::Rectangle<float> soloRect (int track) const;
+    juce::Rectangle<float> swingRect (int track) const;
     juce::Rectangle<float> nameRect (int track) const;
     juce::Rectangle<float> noteRect (int track) const;
     juce::Rectangle<float> lengthRect (int track) const;
@@ -85,7 +87,7 @@ private:
     std::array<int, ElixirProcessor::kNumKeyOwners> lastKeys {};
 
     // layout (local coordinates, 1248 x 746)
-    static constexpr float kLeft = 28.0f, kNameW = 150.0f, kMuteW = 100.0f, kLenW = 64.0f, kGap = 12.0f;
+    static constexpr float kLeft = 28.0f, kNameW = 150.0f, kMuteW = 144.0f, kLenW = 64.0f, kGap = 12.0f;
     static constexpr float kColGap = 6.0f, kTop = 164.0f, kRowH = 70.0f, kCellH = 60.0f;
     static constexpr float kSongTop = kTop + 7 * kRowH + 56.0f;   // two rows of 32 entries
 };

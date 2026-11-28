@@ -277,6 +277,7 @@ int main()
         ra->sequencer.patterns[2].roll[4][9] = 4;      // x6
         ra->sequencer.patterns[2].shift[4][9] = -5;
         ra->sequencer.patterns[2].shift[0][63] = 7;
+        ra->sequencer.patterns[2].swing[3] = false;
         juce::MemoryBlock mb;
         ra->getStateInformation (mb);
         auto rb = std::make_unique<ElixirProcessor>();
@@ -284,8 +285,10 @@ int main()
         auto& q = rb->sequencer.patterns[2];
         rb->sequencer.patterns[5].copyFrom (q);
         check (q.roll[4][9].load() == 4 && q.shift[4][9].load() == -5 && q.shift[0][63].load() == 7
-                   && q.roll[0][0].load() == 0 && rb->sequencer.patterns[5].roll[4][9].load() == 4,
-               "step roll and shift are saved with the project and copied with the pattern");
+                   && q.roll[0][0].load() == 0 && rb->sequencer.patterns[5].roll[4][9].load() == 4
+                   && ! q.swing[3].load() && q.swing[2].load() && ! rb->sequencer.patterns[5].swing[3].load()
+                   && rb->sequencer.patterns[7].swing[3].load(),
+               "step roll / shift and per-line swing are saved with the project and copied with the pattern");
     }
 
     {

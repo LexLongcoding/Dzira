@@ -1,6 +1,7 @@
 // Elixir's step sequencer: 16 pattern slots of 7 tracks x 64 steps (4 bars of 16ths), locked to the
 // host's song position. Timing follows the LXR-02 firmware (sequencer.c / clockSync.c):
-//  - swing ("shuffle", 0-127) delays every odd 16th by shuffle/127 x 16/24 of a step;
+//  - swing ("shuffle", 0-127) delays every odd 16th by shuffle/127 x 16/24 of a step; each track can
+//    switch swing off (Dzira addition, saved with the pattern; on for all tracks by default);
 //  - probability: a step plays when a roll of 1-100 is <= its probability (0-100);
 //  - each track has its own length (polymeter); there is no separate accent, a step's velocity
 //    does that job (the GRID uses 100 for "on" and 127 for "accent");
@@ -42,6 +43,7 @@ namespace elixir
             {
                 clearTrack (t);
                 length[t] = 16;
+                swing[t] = true;
             }
             shuffle = 0;
         }
@@ -74,6 +76,7 @@ namespace elixir
             for (int s = 0; s < kSeqSteps; ++s)
                 copyStep (from, ft, s, t, s);
             length[t] = from.length[ft].load();
+            swing[t] = from.swing[ft].load();
         }
 
         void copyFrom (const Pattern& from) noexcept
@@ -87,7 +90,7 @@ namespace elixir
         {
             for (int t = 0; t < kSeqTracks; ++t)
             {
-                if (length[t] != 16)
+                if (length[t] != 16 || ! swing[t])
                     return false;
                 for (int s = 0; s < kSeqSteps; ++s)
                     if (velocity[t][s] != 0 || probability[t][s] != 100 || roll[t][s] != 0 || shift[t][s] != 0)
@@ -101,6 +104,7 @@ namespace elixir
         std::atomic<uint8_t> roll[kSeqTracks][kSeqSteps];         // firmware "flam": 0 off, 1 x2, 2 x3, 3 x4, 4 x6, 5 x8
         std::atomic<int8_t> shift[kSeqTracks][kSeqSteps];         // -7..+7 eighths of a step (firmware step shift)
         std::atomic<uint8_t> length[kSeqTracks];                  // 1-64
+        std::atomic<bool> swing[kSeqTracks];                      // this track follows the swing
         std::atomic<uint8_t> shuffle;                             // 0-127
     };
 
@@ -307,7 +311,7 @@ namespace elixir
             {
                 const double q = ppqAt ((double) sample);
                 const double grace = std::max ((double) blockSamples, 0.020 * sampleRate) * transport.ppqPerSample;
-                const double dt = q - stepTime (lastFired, patterns[slot].shuffle.load (std::memory_order_relaxed));
+                const double dt = q - stepTime (lastFired, 0);
                 if (dt >= 0.0 && dt <= grace + 1.0e-9)
                 {
                     playStep (lastFired);
@@ -427,7 +431,8 @@ namespace elixir
             {
                 if (lastFired != kNone && n <= lastFired)
                     continue;
-                const double x = a + (stepTime (n, shuffleAt (n)) - qa) / transport.ppqPerSample;
+                // steps begin on the straight 16th; swung tracks' hits are scheduled later (per track)
+                const double x = a + (stepTime (n, 0) - qa) / transport.ppqPerSample;
                 if (x < a - early || x >= b - kSlack)
                     continue;
                 flush (a, qa, std::max (a, x), fire);     // rolls / shifted hits before this step
@@ -462,14 +467,6 @@ namespace elixir
             if (freeRun ? freeRunSelected : source != SourceMidi)
                 return songMode.load (std::memory_order_relaxed) ? kSongSlot : selectedSlot.load (std::memory_order_relaxed);
             return -1;
-        }
-
-        int shuffleAt (int64_t n) const noexcept
-        {
-            int slot = -1;
-            resolve (n, slot);
-            return patterns[(size_t) (slot >= 0 ? slot : selectedSlot.load (std::memory_order_relaxed))]
-                       .shuffle.load (std::memory_order_relaxed);
         }
 
         /** Fires the scheduled hits (all tracks, in time order) that fall before sample `limit`.
@@ -574,8 +571,8 @@ namespace elixir
                 return;
 
             auto& p = patterns[(size_t) slot];
-            const int shuffle = p.shuffle.load (std::memory_order_relaxed);
-            const double now = stepTime (n, shuffle);
+            const int patternShuffle = p.shuffle.load (std::memory_order_relaxed);
+            const double now = stepTime (n, 0);
 
             // the next step may be in another song entry
             int nextSlot = -1;
@@ -587,6 +584,7 @@ namespace elixir
                 const int len = std::max (1, std::min ((int) p.length[t].load (std::memory_order_relaxed), kSeqSteps));
                 const int idx = (int) (((local % len) + len) % len);
                 stepIndex[t] = idx;
+                const int shuffle = p.swing[t].load (std::memory_order_relaxed) ? patternShuffle : 0;
 
                 // this step: its early part was scheduled one step ago (if it was looked at)
                 const bool lookedAt = lookaheadStep[(size_t) t] == n;
@@ -606,7 +604,9 @@ namespace elixir
                     lookaheadStep[(size_t) t] = n + 1;
                     lookaheadPlays[(size_t) t] = decide (np, t, nextIdx);
                     if (lookaheadPlays[(size_t) t] && ! ((mutes >> t) & 1u))
-                        scheduleStep (t, np, nextIdx, n + 1, np.shuffle.load (std::memory_order_relaxed), -1, now);
+                        scheduleStep (t, np, nextIdx, n + 1,
+                                      np.swing[t].load (std::memory_order_relaxed) ? np.shuffle.load (std::memory_order_relaxed) : 0,
+                                      -1, now);
                 }
             }
             stepSlot = slot;

@@ -350,6 +350,19 @@ int main()
         check (ok, "song END stops; a DAW loop on bar 2 keeps playing song entry 2");
     }
 
+    {   // 22: per-track swing: a track with swing off plays straight, the others swing
+        Sequencer seq;
+        for (int t = 0; t < 2; ++t) { seq.patterns[0].velocity[t][0] = 100; seq.patterns[0].velocity[t][1] = 100; }
+        seq.patterns[0].shuffle = 127;
+        seq.patterns[0].swing[1] = false;
+        Host h; h.block = 333;
+        auto hits = h.run (seq, (int64_t) (sps * 4), Sequencer::SourceInternal);
+        auto a = samplesOf (hits, 0), b = samplesOf (hits, 1);
+        check (a.size() == 2 && b.size() == 2 && a[0] == 0 && b[0] == 0
+                   && std::llabs (a[1] - (int64_t) (sps + sps * 16.0 / 24.0)) <= 1 && std::llabs (b[1] - (int64_t) sps) <= 1,
+               "per-track swing: swing-off track plays the odd 16th straight, the other swings");
+    }
+
     std::printf ("\n%s (%d failed)\n", failures == 0 ? "ALL PASS" : "SOME FAILED", failures);
     return failures == 0 ? 0 : 1;
 }

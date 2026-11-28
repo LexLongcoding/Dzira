@@ -406,6 +406,11 @@ juce::ValueTree ElixirProcessor::patternsToTree() const
                 pat.setProperty (juce::String (kTrackKeys[t]) + "_timing", timing, nullptr);
         }
         pat.setProperty ("lengths", lengths.joinIntoString (","), nullptr);
+        int swingMask = 0;
+        for (int t = 0; t < elixir::kSeqTracks; ++t)
+            if (p.swing[t].load()) swingMask |= 1 << t;
+        if (swingMask != (1 << elixir::kSeqTracks) - 1)
+            pat.setProperty ("swingTracks", swingMask, nullptr);   // only written when a track has swing off
         seq.appendChild (pat, nullptr);
     }
     return seq;
@@ -447,6 +452,9 @@ void ElixirProcessor::patternsFromTree (const juce::ValueTree& seq)
 
         auto& p = sequencer.patterns[(size_t) slot];
         p.shuffle = (uint8_t) juce::jlimit (0, 127, (int) pat.getProperty ("swing", 0));
+        const int swingMask = (int) pat.getProperty ("swingTracks", (1 << elixir::kSeqTracks) - 1);
+        for (int t = 0; t < elixir::kSeqTracks; ++t)
+            p.swing[t] = ((swingMask >> t) & 1) != 0;
         const auto lengths = juce::StringArray::fromTokens (pat.getProperty ("lengths").toString(), ",", "");
         for (int t = 0; t < elixir::kSeqTracks; ++t)
         {

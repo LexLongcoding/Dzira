@@ -18,6 +18,7 @@ int main (int argc, char** argv)
     for (int s = 0; s < 16; s += 4) pat.velocity[0][s] = 100;
     pat.velocity[0][14] = 127; pat.roll[0][14] = 2;            // accent + x3
     pat.velocity[3][4] = 100;  pat.velocity[3][12] = 100;
+    pat.swing[5] = false;
     for (int s = 0; s < 16; ++s) pat.velocity[6][s] = (uint8_t) (8 + s * 8);   // velocity ramp
     pat.velocity[3][15] = 100; pat.roll[3][15] = 5;            // x8
     pat.velocity[5][2] = 100;  pat.shift[5][2] = 3;            // late
@@ -40,7 +41,7 @@ int main (int argc, char** argv)
         os.setPosition (0); os.truncate();
         juce::PNGImageFormat().writeImageToStream (img, os);
     }
-    // ---- GRID mouse checks on a fresh processor (layout: column 0 starts at x 302, track t at y 164 + 70 t)
+    // ---- GRID mouse checks on a fresh processor (layout: column 0 starts at x 346, track t at y 164 + 70 t)
     int failures = 0;
     auto check = [&failures] (bool ok, const char* what)
     {
@@ -65,34 +66,34 @@ int main (int argc, char** argv)
 
     // clicks: off -> on (100) -> accent (127) -> off
     int seen[3] {};
-    for (int i = 0; i < 3; ++i) { press (320, rowY (1) + 30); release (320, rowY (1) + 30); seen[i] = qp.velocity[1][0].load(); }
+    for (int i = 0; i < 3; ++i) { press (364, rowY (1) + 30); release (364, rowY (1) + 30); seen[i] = qp.velocity[1][0].load(); }
     check (seen[0] == elixir::kVelocityOn && seen[1] == elixir::kVelocityAccent && seen[2] == 0, "GRID click cycles off > on > accent > off");
 
     // drag up from an on step: velocity follows the mouse; top = 127, bottom = 1
     qp.velocity[2][0] = 100;
-    press (320, rowY (2) + 30); move (320, rowY (2) + 20); move (320, rowY (2) - 30);
+    press (364, rowY (2) + 30); move (364, rowY (2) + 20); move (364, rowY (2) - 30);
     const int top = qp.velocity[2][0].load();
-    move (320, rowY (2) + 80);
+    move (364, rowY (2) + 80);
     const int bottom = qp.velocity[2][0].load();
-    move (320, rowY (2) + 30);
+    move (364, rowY (2) + 30);
     const int middle = qp.velocity[2][0].load();
-    release (320, rowY (2) + 30);
+    release (364, rowY (2) + 30);
     check (top == 127 && bottom == 1 && middle > 40 && middle < 90 && qp.velocity[2][0].load() == middle,
            "GRID drag up/down sets the step's velocity (top 127, bottom 1), release keeps it");
 
     // keep dragging sideways: draws velocities over the row's on steps, leaves off steps alone
     for (int s = 0; s < 4; ++s) qp.velocity[3][s] = (uint8_t) (s == 2 ? 0 : 100);
-    press (320, rowY (3) + 30); move (320, rowY (3) + 50);
-    for (float x = 320; x < 302 + 4 * 50.0f; x += 10) move (x, rowY (3) + 50);
-    release (480, rowY (3) + 50);
+    press (364, rowY (3) + 30); move (364, rowY (3) + 50);
+    for (float x = 364; x < 346 + 4 * 50.0f; x += 10) move (x, rowY (3) + 50);
+    release (524, rowY (3) + 50);
     check (qp.velocity[3][0].load() < 50 && qp.velocity[3][1].load() < 50 && qp.velocity[3][3].load() < 50
                && qp.velocity[3][2].load() == 0,
            "GRID velocity drag across the row changes the on steps only");
 
     // drag sideways from an empty step paints the row on
-    press (320, rowY (4) + 30);
-    for (float x = 320; x < 302 + 3 * 50.0f; x += 10) move (x, rowY (4) + 31);
-    release (440, rowY (4) + 31);
+    press (364, rowY (4) + 30);
+    for (float x = 364; x < 346 + 3 * 50.0f; x += 10) move (x, rowY (4) + 31);
+    release (484, rowY (4) + 31);
     check (qp.velocity[4][0].load() == 100 && qp.velocity[4][1].load() == 100 && qp.velocity[4][2].load() == 100,
            "GRID drag sideways still paints steps on");
 

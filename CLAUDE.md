@@ -270,6 +270,10 @@ Elixir/
     Clipboard is static (shared by all instances). Velocity = bar height (min 14 px = 1, full = 127):
     drag up/down from a cell (decided after 4 px: vertical = velocity, sideways = paint), keep dragging
     sideways to draw velocities over the row's on-cells; click still cycles on > accent > off.
+  - Per-line swing (owner request, Nov 27 2026): `Pattern::swing[track]` (default on = global swing as before),
+    GRID "SW" button after M / S (kMuteW 144), saved per pattern as "swingTracks" bitmask (only when not all
+    on), copied with lines/patterns. Sequencer: steps tick on the straight 16th, each track's hits get its
+    own swing offset via the pending list.
   - Not done in M7: per-voice multi-out (beyond the LXR's St1/St2), parameter locks,
     PERF roll, RELOAD; an Inno Setup installer (Inno isn't installed; the .cmd covers it).
 - Firmware: `third_party/lxr02-firmware` = github.com/erica-synths/lxr-desktop-app (submodule).
