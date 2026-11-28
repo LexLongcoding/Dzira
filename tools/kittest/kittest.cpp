@@ -435,6 +435,33 @@ int main()
                "SAVE's TYP knob turns kit > pat > setup and back, skipping morph");
     }
 
+    {
+        // starter content: 8 kits + 8 pattern sets are built in, copied once, and every one loads
+        const auto base = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("dzira-starter-test");
+        base.deleteRecursively();
+        ElixirProcessor::installFactoryContent (base);
+        const auto kits = base.getChildFile ("Kits").findChildFiles (juce::File::findFiles, false, "*.SND");
+        const auto pats = base.getChildFile ("Patterns").findChildFiles (juce::File::findFiles, false, "*.dzpat");
+        bool loads = kits.size() == 8 && pats.size() == 8 && base.getChildFile (".starter-content-1").existsAsFile();
+        for (const auto& f : kits)
+        {
+            auto q = std::make_unique<ElixirProcessor>();
+            loads = loads && q->loadFile (ElixirProcessor::FileKind::Kit, f) && q->getKitName() == f.getFileNameWithoutExtension();
+        }
+        for (const auto& f : pats)
+        {
+            auto q = std::make_unique<ElixirProcessor>();
+            loads = loads && q->loadFile (ElixirProcessor::FileKind::Patterns, f);
+            int used = 0;
+            for (const auto& pt : q->sequencer.patterns) used += pt.isEmpty() ? 0 : 1;
+            loads = loads && used == 4 && q->sequencer.songEnd() == 8 && q->sequencer.song[8].load() == elixir::kSongLoop;
+            if (! loads) std::printf ("  %s: %d patterns, song end %d\n", f.getFileName().toRawUTF8(), used, q->sequencer.songEnd());
+        }
+        std::printf ("  starter content: %d kits, %d pattern sets\n", kits.size(), pats.size());
+        check (loads, "the starter kits and pattern sets install and all load (4 patterns + a looping song each)");
+        base.deleteRecursively();
+    }
+
     dir.deleteRecursively();
     std::printf ("\n%s (%d failed)\n", failures == 0 ? "ALL PASS" : "SOME FAILED", failures);
     return failures == 0 ? 0 : 1;

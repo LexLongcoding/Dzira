@@ -65,6 +65,10 @@ juce_add_plugin(Elixir
     COPY_PLUGIN_AFTER_BUILD  FALSE
 )
 
+# starter kits and pattern sets (assets/factory, made by elixir_factory), copied to Documents/Dzira on first use
+file(GLOB FACTORY_FILES RELATIVE ${CMAKE_CURRENT_SOURCE_DIR} CONFIGURE_DEPENDS
+     assets/factory/Kits/*.SND assets/factory/Patterns/*.dzpat)
+
 juce_add_binary_data(ElixirAssets
     SOURCES
         assets/elixir-icon.svg
@@ -74,6 +78,7 @@ juce_add_binary_data(ElixirAssets
         assets/fonts/Inter-Bold.otf
         assets/fonts/JetBrainsMono-Regular.ttf
         assets/fonts/JetBrainsMono-SemiBold.ttf
+        ${FACTORY_FILES}
 )
 
 target_sources(Elixir PRIVATE
@@ -140,3 +145,10 @@ target_include_directories(elixir_uishot PRIVATE src)
 target_link_libraries(elixir_uishot PRIVATE Elixir juce::juce_audio_utils juce::juce_dsp
     juce::juce_recommended_config_flags)
 target_compile_definitions(elixir_uishot PRIVATE JUCE_STANDALONE_APPLICATION=0)
+
+# Factory kits / pattern sets generator (assets/factory): build/Release/elixir_factory.exe
+add_executable(elixir_factory tools/factory/make_factory.cpp)
+target_include_directories(elixir_factory PRIVATE src)
+target_link_libraries(elixir_factory PRIVATE Elixir juce::juce_audio_utils juce::juce_audio_formats juce::juce_dsp
+    juce::juce_recommended_config_flags)
+target_compile_definitions(elixir_factory PRIVATE JUCE_STANDALONE_APPLICATION=0)

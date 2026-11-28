@@ -75,7 +75,9 @@ public:
 
     static juce::File folderFor (FileKind);           // Documents/Elixir/Kits, Patterns, Setups
     static juce::String extensionFor (FileKind);      // .SND, .dzpat, .dzira (what new files get)
-    static juce::String wildcardFor (FileKind);       // also finds files saved as "Elixir" (.elxpat, .elixir)
+    static juce::String wildcardFor (FileKind);
+    /** Copies the built-in starter kits and pattern sets into Documents/Dzira (once; see the .cpp). */
+    static void installFactoryContent (const juce::File& dziraFolder);       // also finds files saved as "Elixir" (.elxpat, .elixir)
     static bool readSnd (const juce::File&, Kit&);    // the LXR's kit file: 8-char name + 247 bytes
     static bool writeSnd (const juce::File&, const Kit&);
 

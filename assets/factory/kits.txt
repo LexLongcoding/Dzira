@@ -1,0 +1,334 @@
+# Dzira starter kits. Built by elixir_factory (tools/factory/make_factory.cpp) into assets/factory/Kits.
+# "kit NAME" (max 8 characters: A-Z 0-9 - _), then parameter = value (raw 0-127; choices by index).
+# Anything not listed keeps the init kit's value. Voices: d1 kick, d2 tom / low perc, d3 perc,
+# sn snare, cy clap / cymbal, hh closed + open hat (decay / decay_open).
+# Useful maps (measured): d1_osc_coarse 20 ~ 40 Hz, 31 ~ 50 Hz, 40 ~ 65 Hz base pitch; d1_aeg_decay
+# 30 / 45 / 60 = 0.45 / 0.8 / 1.3 s; hh_aeg_decay_open 30 / 50 = 0.3 / 0.66 s; clap = cy noise band-pass,
+# attack 10, repeat 3-4, decay ~104.
+
+kit DEEPHOUS
+# round kick, conga, rim, soft snare, clap, smooth hats
+d1_osc_coarse = 27
+d1_aeg_decay = 36
+d1_aeg_slope = 40
+d1_mod_amount = 48
+d1_mod_decay = 24
+d1_click_wave = 2
+d1_click_volume = 25
+d1_mix_drive = 75
+d2_osc_coarse = 52
+d2_aeg_decay = 18
+d2_mod_amount = 18
+d2_mod_decay = 30
+d3_osc_wave = 1
+d3_osc_coarse = 88
+d3_aeg_decay = 5
+d3_mod_amount = 40
+d3_fil_type = 2
+d3_fil_cutoff = 95
+sn_osc_mix = 84
+sn_aeg_decay = 16
+sn_fil_cutoff = 122
+cy_aeg_attack = 10
+cy_aeg_repeat = 3
+cy_aeg_decay = 105
+cy_fil_type = 2
+cy_fil_cutoff = 76
+cy_fil_reso = 15
+cy_mix_drive = 72
+hh_aeg_decay = 6
+hh_aeg_decay_open = 36
+hh_fil_cutoff = 108
+
+d3_mix_drive = 85
+d1_mix_volume = 127
+d2_mix_volume = 101
+d3_mix_volume = 108
+sn_mix_volume = 100
+cy_mix_volume = 127
+hh_mix_volume = 85
+
+kit TECHNO
+# long punchy driven kick, low zap, metallic FM perc, noisy snare, big clap, tight hats
+d1_osc_coarse = 25
+d1_aeg_decay = 44
+d1_aeg_slope = 52
+d1_mod_amount = 70
+d1_mod_decay = 18
+d1_click_wave = 0
+d1_click_volume = 45
+d1_mix_drive = 105
+d2_osc_coarse = 35
+d2_aeg_decay = 22
+d2_mod_amount = 90
+d2_mod_decay = 12
+d3_osc_coarse = 70
+d3_aeg_decay = 9
+d3_fm_amount = 70
+d3_fm_freq = 80
+d3_fm_wave = 3
+d3_mod_amount = 20
+sn_osc_mix = 98
+sn_aeg_decay = 22
+sn_fil_type = 1
+sn_fil_cutoff = 30
+sn_mix_drive = 63
+cy_aeg_attack = 10
+cy_aeg_repeat = 4
+cy_aeg_decay = 107
+cy_fil_type = 2
+cy_fil_cutoff = 80
+cy_fil_reso = 25
+cy_mix_drive = 72
+hh_aeg_decay = 4
+hh_aeg_decay_open = 33
+hh_fil_cutoff = 112
+d1_mix_volume = 92
+d2_mix_volume = 93
+d3_mix_volume = 83
+sn_mix_volume = 84
+cy_mix_volume = 102
+hh_mix_volume = 83
+
+kit BREAKS
+# tight kick, bright cracking snare with a click, open ride-like cymbal, crisp hats
+d1_osc_coarse = 34
+d1_aeg_decay = 24
+d1_mod_amount = 58
+d1_mod_decay = 20
+d1_click_wave = 2
+d1_click_volume = 60
+d1_mix_drive = 90
+d2_osc_coarse = 44
+d2_aeg_decay = 24
+d2_mod_amount = 30
+d2_mod_decay = 35
+d3_osc_wave = 3
+d3_osc_coarse = 76
+d3_aeg_decay = 7
+d3_fil_type = 2
+d3_fil_cutoff = 100
+sn_osc_coarse = 52
+sn_osc_mix = 82
+sn_aeg_decay = 26
+sn_mod_amount = 90
+sn_click_wave = 2
+sn_click_volume = 70
+sn_mix_drive = 63
+cy_osc_wave = 3
+cy_osc_coarse = 100
+cy_fm_freq1 = 80
+cy_fm_gain1 = 100
+cy_fm_freq2 = 110
+cy_fm_gain2 = 90
+cy_aeg_decay = 110
+cy_fil_type = 1
+cy_fil_cutoff = 90
+hh_aeg_decay = 8
+hh_aeg_decay_open = 40
+hh_fil_cutoff = 106
+
+d3_mix_drive = 90
+d1_mix_volume = 82
+d2_mix_volume = 72
+d3_mix_volume = 70
+sn_mix_volume = 29
+cy_mix_volume = 34
+hh_mix_volume = 54
+
+kit BOOMBAP
+# dusty: rounder kick and fat snare, darker hats, crunched by the sample-rate reducer
+d1_osc_coarse = 30
+d1_aeg_decay = 30
+d1_mod_amount = 52
+d1_mod_decay = 22
+d1_click_wave = 3
+d1_click_volume = 40
+d1_mix_drive = 100
+d2_osc_coarse = 46
+d2_aeg_decay = 20
+d2_mod_amount = 25
+d3_osc_wave = 1
+d3_osc_coarse = 80
+d3_aeg_decay = 6
+sn_osc_coarse = 44
+sn_osc_mix = 84
+sn_aeg_decay = 30
+sn_fil_cutoff = 112
+sn_mix_drive = 63
+cy_aeg_attack = 10
+cy_aeg_repeat = 3
+cy_aeg_decay = 104
+cy_fil_type = 2
+cy_fil_cutoff = 70
+cy_mix_drive = 72
+hh_aeg_decay = 10
+hh_aeg_decay_open = 38
+hh_fil_type = 1
+hh_fil_cutoff = 98
+glob_srr = 92
+
+hh_mix_drive = 80
+d1_mix_volume = 92
+d2_mix_volume = 90
+d3_mix_volume = 80
+sn_mix_volume = 90
+cy_mix_volume = 127
+hh_mix_volume = 73
+
+kit ELECTRO
+# booming pitch-swept kick, zap tom, cowbell-ish perc, snappy snare, clap, short hats
+d1_osc_coarse = 23
+d1_aeg_decay = 55
+d1_aeg_slope = 30
+d1_mod_amount = 80
+d1_mod_decay = 48
+d1_mix_drive = 95
+d2_osc_coarse = 40
+d2_aeg_decay = 16
+d2_mod_amount = 110
+d2_mod_decay = 20
+d3_osc_wave = 3
+d3_osc_coarse = 74
+d3_aeg_decay = 12
+d3_fm_amount = 30
+d3_fm_freq = 90
+d3_fm_wave = 3
+d3_fil_type = 2
+d3_fil_cutoff = 96
+sn_osc_mix = 86
+sn_aeg_decay = 15
+sn_mod_amount = 100
+sn_mix_drive = 63
+cy_aeg_attack = 10
+cy_aeg_repeat = 3
+cy_aeg_decay = 103
+cy_fil_type = 2
+cy_fil_cutoff = 82
+cy_mix_drive = 72
+hh_aeg_decay = 3
+hh_aeg_decay_open = 28
+hh_fil_cutoff = 114
+
+d3_mix_drive = 85
+d1_mix_volume = 83
+d2_mix_volume = 77
+d3_mix_volume = 80
+sn_mix_volume = 74
+cy_mix_volume = 114
+hh_mix_volume = 71
+
+kit MINIMAL
+# small and clicky: short kick, wooden perc, rim snare, shaker-like clap voice, tiny hats
+d1_osc_coarse = 33
+d1_aeg_decay = 20
+d1_mod_amount = 30
+d1_mod_decay = 16
+d1_click_wave = 4
+d1_click_volume = 50
+d1_mix_drive = 80
+d2_osc_coarse = 58
+d2_aeg_decay = 10
+d2_mod_amount = 15
+d3_osc_wave = 1
+d3_osc_coarse = 95
+d3_aeg_decay = 4
+d3_mod_amount = 60
+d3_mod_decay = 6
+sn_osc_coarse = 70
+sn_osc_mix = 30
+sn_aeg_decay = 6
+sn_fil_type = 2
+sn_fil_cutoff = 100
+cy_aeg_decay = 88
+cy_fil_type = 1
+cy_fil_cutoff = 105
+hh_aeg_decay = 3
+hh_aeg_decay_open = 24
+hh_fil_cutoff = 116
+d1_mix_volume = 104
+d2_mix_volume = 84
+d3_mix_volume = 84
+sn_mix_volume = 35
+cy_mix_volume = 55
+hh_mix_volume = 81
+
+kit INDUSTRL
+# hard and distorted: overdriven filtered kick, noisy toms, crushed snare, harsh clap
+d1_osc_coarse = 28
+d1_aeg_decay = 40
+d1_mod_amount = 75
+d1_mod_decay = 20
+d1_fil_drive = 80
+d1_mix_drive = 127
+d2_osc_wave = 3
+d2_osc_coarse = 38
+d2_aeg_decay = 26
+d2_mod_amount = 70
+d2_mix_drive = 110
+d3_osc_wave = 4
+d3_aeg_decay = 10
+d3_fil_type = 2
+d3_fil_cutoff = 85
+d3_fil_reso = 70
+sn_osc_mix = 100
+sn_aeg_decay = 28
+sn_mix_drive = 63
+sn_mix_srr = 70
+cy_aeg_attack = 10
+cy_aeg_repeat = 4
+cy_aeg_decay = 106
+cy_fil_type = 2
+cy_fil_cutoff = 85
+cy_fil_reso = 40
+cy_mix_drive = 72
+hh_aeg_decay = 5
+hh_aeg_decay_open = 34
+hh_mix_drive = 80
+hh_fil_cutoff = 110
+
+d3_mix_drive = 100
+d1_mix_volume = 57
+d2_mix_volume = 46
+d3_mix_volume = 60
+sn_mix_volume = 62
+cy_mix_volume = 59
+hh_mix_volume = 39
+
+kit TRAP
+# long 808-style boom, crisp snare, clap, very short hats for rolls
+d1_osc_coarse = 21
+d1_aeg_decay = 72
+d1_aeg_slope = 35
+d1_mod_amount = 42
+d1_mod_decay = 28
+d1_mix_drive = 95
+d2_osc_coarse = 48
+d2_aeg_decay = 22
+d2_mod_amount = 40
+d3_osc_wave = 1
+d3_osc_coarse = 90
+d3_aeg_decay = 5
+sn_osc_coarse = 50
+sn_osc_mix = 90
+sn_aeg_decay = 20
+sn_mod_amount = 95
+sn_click_wave = 2
+sn_click_volume = 50
+sn_mix_drive = 63
+cy_aeg_attack = 10
+cy_aeg_repeat = 3
+cy_aeg_decay = 104
+cy_fil_type = 2
+cy_fil_cutoff = 78
+cy_fil_reso = 15
+cy_mix_drive = 72
+hh_aeg_decay = 3
+hh_aeg_decay_open = 30
+hh_fil_cutoff = 114
+d1_mix_volume = 104
+d2_mix_volume = 96
+d3_mix_volume = 91
+sn_mix_volume = 54
+cy_mix_volume = 127
+hh_mix_volume = 89

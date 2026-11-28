@@ -1,5 +1,6 @@
 #include "plugin/PluginProcessor.h"
 #include "ui/PluginEditor.h"
+#include <BinaryData.h>
 
 namespace
 {
@@ -536,6 +537,12 @@ juce::File ElixirProcessor::folderFor (FileKind kind)
     // renamed from "Elixir": copy the old folder once so earlier kits, patterns and setups show up
     if (! base.isDirectory() && docs.getChildFile ("Elixir").isDirectory())
         docs.getChildFile ("Elixir").copyDirectoryTo (base);
+    static bool starterChecked = false;   // once per session
+    if (! starterChecked)
+    {
+        starterChecked = true;
+        installFactoryContent (base);
+    }
     switch (kind)
     {
         case FileKind::Kit:
@@ -544,6 +551,34 @@ juce::File ElixirProcessor::folderFor (FileKind kind)
         case FileKind::Setup:    return base.getChildFile ("Setups");
     }
     return base;
+}
+
+void ElixirProcessor::installFactoryContent (const juce::File& base)
+{
+    // the starter kits and pattern sets built into the plugin: written once per content version, never over
+    // a file that exists, and not again after the user deletes one (the marker file remembers)
+    const auto marker = base.getChildFile (".starter-content-1");
+    if (marker.existsAsFile())
+        return;
+    for (int i = 0; i < BinaryData::namedResourceListSize; ++i)
+    {
+        const juce::String name (BinaryData::originalFilenames[i]);
+        const bool kit = name.endsWithIgnoreCase (".SND"), pat = name.endsWithIgnoreCase (".dzpat");
+        if (! kit && ! pat)
+            continue;
+        const auto dest = base.getChildFile (kit ? "Kits" : "Patterns").getChildFile (name);
+        if (dest.exists())
+            continue;
+        int size = 0;
+        if (const char* data = BinaryData::getNamedResource (BinaryData::namedResourceList[i], size))
+        {
+            dest.getParentDirectory().createDirectory();
+            dest.replaceWithData (data, (size_t) size);
+        }
+    }
+    base.createDirectory();
+    marker.replaceWithText ("Dzira's starter kits and patterns were copied here. Delete this file to get any\n"
+                            "deleted ones back (files you have are never overwritten).\n");
 }
 
 juce::String ElixirProcessor::extensionFor (FileKind kind)

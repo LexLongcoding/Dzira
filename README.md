@@ -28,7 +28,8 @@ writes kit files (`.SND`) in the LXR-02's format.
 - **MIDI:** any note or pad can play any voice (NOTE MAP, LEARN); MIDI Learn for every knob, fader
   and button.
 - **Kits and presets:** LOAD / SAVE kits (`.SND`), pattern sets and whole setups in
-  `Documents\Dzira`; morph between two kits.
+  `Documents\Dzira`; morph between two kits. Comes with 8 starter kits and 8 starter pattern sets (house,
+  techno, breaks, hip-hop, electro, minimal, trap, drum and bass), copied there the first time.
 - **FX bus:** distortion (tube, fold, clip), ring modulator, compressor, delay / ping-pong.
 - **Outputs:** per-voice routing to the main output, a second stereo output ("Out 2"), single
   channels or the FX bus; plus multi-out: switch on a voice's own output in the DAW (Drum 1, Drum 2,

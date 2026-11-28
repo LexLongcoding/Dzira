@@ -304,6 +304,19 @@ Elixir/
     Owner confirmed on Windows (Nov 27 2026): installer with the standalone option, and uninstall, both work.
     Linux build can't be tried by the owner (no Linux machine); Cubase is on the other Windows PC.
 - [x] Milestone 7 done (Nov 27 2026).
+- Starter content (Nov 28 2026, owner request): 8 kits (DEEPHOUS TECHNO BREAKS BOOMBAP ELECTRO MINIMAL INDUSTRL
+  TRAP) and 8 pattern sets (HOUSE TECHNO BREAKS HIPHOP ELECTRO MINIMAL TRAP DNB; each 4 patterns = intro / main /
+  variation / fill + an 8-entry looping song). Source: `assets/factory/kits.txt` + `patterns.txt` (text specs,
+  documented at the top) -> `elixir_factory build assets/factory/kits.txt assets/factory/patterns.txt
+  assets/factory` writes Kits/*.SND + Patterns/*.dzpat (+ Renders/*.wav, git-ignored, with per-voice peak /
+  length / brightness / pitch). `elixir_factory demo KIT SET BPM out.wav` plays a set's song with a kit.
+  The files are BinaryData (CMake glob, re-run cmake after adding files); `installFactoryContent()` copies
+  them into Documents/Dzira on the first folderFor() per session, never over existing files, once per content
+  version (marker `.starter-content-1`; bump the number to add new content later).
+  Sounds were designed by measurement, not by ear: voice balance relative to the kick (snare -1, toms -3, perc
+  -4, clap -3, hats -6 dB) and each kit's demo mix peaks at -1.1..-1.8 dB. Snare / clap drive acts like a
+  limiter after the volume (sn drive 127 = about -3 dB whatever the volume), so they're capped (63 / 72).
+  Clap = cy noise band-pass, attack 10, repeat 3-4, decay ~104 (3 bursts ~15 ms apart, then the tail).
 - Linux (Nov 27 2026): builds in WSL Ubuntu-22.04 (GCC 11, CMake 3.22; owner installed the apt packages).
   `tools/make_linux.sh [outdir]` (JUCE_SRC=... skips the download) -> build-linux/, runs the 4 test programs,
   writes Dzira-Linux.tar.gz (Dzira.vst3, standalone, INSTALL.txt). Working copy for WSL: ~/dzira (git clone
