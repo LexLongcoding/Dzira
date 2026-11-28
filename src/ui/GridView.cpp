@@ -337,9 +337,38 @@ void GridView::showStepMenu (int track, int step)
                         true, sh == v);
     m.addSubMenu ("Shift" + (sh != 0 ? "  (" + juce::String (sh > 0 ? "+" : "") + juce::String (sh) + "/8)" : juce::String()), shifts);
 
+    // parameter locks (two per step, like the hardware): shown here, edited on the PANEL's STEP page 2/2
+    juce::PopupMenu locks;
+    auto& model = processor.panelModel();
+    for (int k = 0; k < elixir::Pattern::kLocksPerStep; ++k)
+        locks.addItem (70 + k, "Lock " + juce::String (k + 1) + ": " + model.lockText (track, step, k), false);
+    locks.addSeparator();
+    locks.addItem (60, "Edit on the PANEL (STEP page 2/2)");
+    locks.addItem (61, "Clear locks", p.hasLocks (track, step));
+    m.addSubMenu ("Parameter locks" + juce::String (p.hasLocks (track, step) ? "  (on)" : ""), locks);
+
     m.showMenuAsync (juce::PopupMenu::Options().withMousePosition(), [this, track, step, probs] (int r)
     {
         auto& pt = pattern();
+        if (r == 60)
+        {
+            if (pt.velocity[track][step].load() == 0)
+                pt.velocity[track][step] = elixir::kVelocityOn;
+            st.voice = track;
+            st.mode = PanelModes::Step;
+            st.step = step;
+            st.bar = step / 16;
+            st.half = 1;
+            st.cursor = 4;
+            st.grid = false;   // the editor switches to the PANEL
+            changed();
+        }
+        if (r == 61)
+        {
+            for (int k = 0; k < elixir::Pattern::kLocksPerStep; ++k)
+                pt.lockTarget[track][step][k] = 0;
+            changed();
+        }
         if ((r >= 20 && r < 20 + elixir::kRollOptions) || (r >= 40 && r <= 40 + 2 * elixir::kMaxShift))
         {
             if (r < 40) pt.roll[track][step] = (uint8_t) (r - 20);
@@ -819,6 +848,17 @@ void GridView::paint (juce::Graphics& g)
                 g.setColour (inkAt (r.getCentreY()));
                 g.setFont (theme::mono (15.0f, true));
                 g.drawText (juce::String (vel), r, juce::Justification::centred);
+            }
+
+            if (vel > 0 && pat.hasLocks (t, step))
+            {
+                // parameter lock: a small badge in the top-left corner
+                const auto badge = juce::Rectangle<float> (r.getX() + 3.0f, r.getY() + 3.0f, 13.0f, 13.0f);
+                g.setColour (theme::text.withAlpha (0.92f * alpha));
+                g.fillRoundedRectangle (badge, 3.0f);
+                g.setColour (juce::Colour (0xff120a1f).withAlpha (alpha));
+                g.setFont (theme::mono (10.0f, true));
+                g.drawText ("P", badge, juce::Justification::centred);
             }
 
             const int roll = pat.roll[t][step].load();

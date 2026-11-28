@@ -274,7 +274,16 @@ Elixir/
     GRID "SW" button after M / S (kMuteW 144), saved per pattern as "swingTracks" bitmask (only when not all
     on), copied with lines/patterns. Sequencer: steps tick on the straight 16th, each track's hits get its
     own swing offset via the pending list.
-  - Not done in M7: per-voice multi-out (beyond the LXR's St1/St2), parameter locks,
+  - Parameter locks (Nov 27 2026), as the firmware's Step param1/param2 + automationNode.c: two per step,
+    `Pattern::lockTarget` (kModTargets index, 0 = none; UI offers the track's own voice) + `lockValue` 0-127.
+    Hits carry them (`Sequencer::firedLocks()`), `RateAdapter::trigger(.., locks)` ->
+    `SoundEngine::applyStepLocks` right before the trigger: each of the track's two nodes restores its old
+    parameter to the knob value, then sets the new one (so a lock lasts until the track's next step).
+    `releaseStepLocks()` on DAW start/stop and when the own clock stops (Dzira addition). PANEL STEP page is
+    now VEL PRB FLM SHF | DS1 VA1 DS2 VA2 (NTE dropped: not available anyway); the selected step again flips
+    1/2 <-> 2/2; picking a parameter starts at its current value. GRID: "P" badge, right-click > Parameter
+    locks (shows them, Edit on the PANEL = jumps to STEP 2/2, Clear). State "<track>_locks" hex.
+  - Not done in M7: per-voice multi-out (beyond the LXR's St1/St2), 
     PERF roll, RELOAD; an Inno Setup installer (Inno isn't installed; the .cmd covers it).
 - Firmware: `third_party/lxr02-firmware` = github.com/erica-synths/lxr-desktop-app (submodule).
   License **GPL-3.0-only** plus section 7 terms: no use of "Erica Synths"/"LXR"/"LXR-02" names

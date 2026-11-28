@@ -275,7 +275,7 @@ void PanelView::updateDisplay()
         }
         case Step:
             c.titleLeft = "STEP " + juce::String (st.step + 1).paddedLeft ('0', 2);
-            c.titleRight = juce::String (kVoiceShort[st.voice]) + (st.half == 0 ? " 1/2" : " 2/2");
+            c.titleRight = juce::String (kVoiceShort[st.voice]) + (st.half == 0 ? " 1/2" : " LOCKS 2/2");
             fillColumns();
             break;
         case Perf:

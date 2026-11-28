@@ -19,6 +19,7 @@ int main (int argc, char** argv)
     pat.velocity[0][14] = 127; pat.roll[0][14] = 2;            // accent + x3
     pat.velocity[3][4] = 100;  pat.velocity[3][12] = 100;
     pat.swing[5] = false;
+    pat.lockTarget[0][4][0] = 2; pat.lockValue[0][4][0] = 90;   // D1 step 5: Coarse locked
     for (int s = 0; s < 16; ++s) pat.velocity[6][s] = (uint8_t) (8 + s * 8);   // velocity ramp
     pat.velocity[3][15] = 100; pat.roll[3][15] = 5;            // x8
     pat.velocity[5][2] = 100;  pat.shift[5][2] = 3;            // late

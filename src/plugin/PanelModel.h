@@ -38,7 +38,7 @@ struct PanelModes
     struct Target
     {
         enum Kind { None, Param, LfoVoice, LfoDest, TrackLength, TrackNote, Channel, NotAvailable,
-                    StepVelocity, StepProbability, StepRoll, StepShift, Tempo, Sync, Source, Swing, Info, VeloDest,
+                    StepVelocity, StepProbability, StepRoll, StepShift, StepLockDest, StepLockVal, Tempo, Sync, Source, Swing, Info, VeloDest,
                     FileKind, FileIndex, SaveCursor, SaveChar, SongPos, SongEntry, SongOn } kind = None;
         juce::RangedAudioParameter* param = nullptr;
         int voice = 0;          // engine voice 0-5 (LfoVoice / LfoDest)
@@ -92,6 +92,10 @@ public:
     void executeClear();
     void showNotYet (const juce::String& what);
     bool lfoUnrouted() const;     // this voice's LFO has DST "Off"
+    /** The parameter a step lock's target index points at (nullptr for none). */
+    juce::RangedAudioParameter* lockParam (int targetIndex) const;
+    /** "Coarse 64" style text for a lock, or "off". */
+    juce::String lockText (int track, int step, int slot) const;
     bool veloUnrouted() const;    // this voice's velocity has DST "Off"
     void hintIfUnrouted (int slot);
 

@@ -181,6 +181,8 @@ void ElixirEditor::showGrid (bool grid)
 
 void ElixirEditor::timerCallback()
 {
+    if (processor.panelState.grid != gridView.isVisible())
+        showGrid (processor.panelState.grid);   // e.g. the GRID's "edit locks on the PANEL"
     const int src = juce::roundToInt (processor.parameters.getRawParameterValue (elixir::kSourceId)->load());
     for (int i = 0; i < 3; ++i)
         if (source[(size_t) i].selected != (src == i))

@@ -122,11 +122,17 @@ std::array<PanelModel::Target, 8> PanelModel::currentTargets() const
     switch (st.mode)
     {
         case Step:
+            // 1/2: the step; 2/2: its two parameter locks (firmware step page 2: DST VAL DST VAL)
             out[0] = make (Target::StepVelocity, "VEL", "Step Velocity");
-            out[1] = make (Target::NotAvailable, "NTE", "Step Note");
-            out[2] = make (Target::StepProbability, "PRB", "Step Probability");
-            out[4] = make (Target::StepRoll, "FLM", "Step Roll (flam)");
-            out[5] = make (Target::StepShift, "SHF", "Step Shift");
+            out[1] = make (Target::StepProbability, "PRB", "Step Probability");
+            out[2] = make (Target::StepRoll, "FLM", "Step Roll (flam)");
+            out[3] = make (Target::StepShift, "SHF", "Step Shift");
+            for (int k = 0; k < 2; ++k)
+            {
+                out[(size_t) (4 + 2 * k)] = make (Target::StepLockDest, k == 0 ? "DS1" : "DS2", k == 0 ? "Lock 1 Parameter" : "Lock 2 Parameter");
+                out[(size_t) (5 + 2 * k)] = make (Target::StepLockVal, k == 0 ? "VA1" : "VA2", k == 0 ? "Lock 1 Value" : "Lock 2 Value");
+                out[(size_t) (4 + 2 * k)].track = out[(size_t) (5 + 2 * k)].track = k;
+            }
             break;
         case Perf:
             out[0] = make (Target::Tempo, "BPM", "Sequencr Tempo");
@@ -202,6 +208,21 @@ void PanelModel::rangeOf (const Target& t, int& lo, int& hi) const
         case Target::StepVelocity: hi = 127; break;
         case Target::StepProbability: hi = 100; break;
         case Target::StepRoll: hi = elixir::kRollOptions - 1; break;
+        case Target::StepLockDest:
+        {
+            const int voice = st.voice < 5 ? st.voice : 5;
+            for (int i = 0; i < elixir::fwp::kNumModTargets; ++i)
+                if (kModTargets[i].voice == voice) ++hi;     // 0 = off, 1..n = this voice's parameters
+            break;
+        }
+        case Target::StepLockVal:
+            if (auto* prm = lockParam (pattern().lockTarget[st.voice][st.step][t.track].load()))
+            {
+                const auto& r = prm->getNormalisableRange();
+                lo = juce::jmax (0, (int) r.start);
+                hi = juce::jmin (127, (int) r.end);
+            }
+            break;
         case Target::StepShift: lo = -elixir::kMaxShift; hi = elixir::kMaxShift; break;
         case Target::Tempo: lo = 40; hi = 300; break;
         case Target::Sync: hi = 1; break;
@@ -252,6 +273,18 @@ int PanelModel::valueOf (const Target& t) const
         case Target::StepVelocity: return pattern().velocity[st.voice][st.step].load();
         case Target::StepProbability: return pattern().probability[st.voice][st.step].load();
         case Target::StepRoll: return pattern().roll[st.voice][st.step].load();
+        case Target::StepLockDest:
+        {
+            const int idx = pattern().lockTarget[st.voice][st.step][t.track].load();
+            const int voice = st.voice < 5 ? st.voice : 5;
+            if (idx <= 0 || idx >= elixir::fwp::kNumModTargets || kModTargets[idx].voice != voice)
+                return 0;
+            int pos = 1;
+            for (int i = 0; i < idx; ++i)
+                if (kModTargets[i].voice == voice) ++pos;
+            return pos;
+        }
+        case Target::StepLockVal: return pattern().lockValue[st.voice][st.step][t.track].load();
         case Target::StepShift: return pattern().shift[st.voice][st.step].load();
         case Target::Tempo: return juce::roundToInt (processor.uiTempo.load());
         case Target::Sync: return syncParam != nullptr && syncParam->getValue() > 0.5f ? 1 : 0;
@@ -333,6 +366,18 @@ juce::String PanelModel::textOf (const Target& t) const
         case Target::StepVelocity: return v == 0 ? "off" : juce::String (v);
         case Target::StepProbability: return juce::String (v) + "%";
         case Target::StepRoll: return v == 0 ? juce::String ("off") : "x" + juce::String (elixir::kRollHits[v]);
+        case Target::StepLockDest:
+        {
+            const int idx = pattern().lockTarget[st.voice][st.step][t.track].load();
+            if (v == 0 || idx <= 0) return "off";
+            return juce::String (kModTargets[idx].label).fromFirstOccurrenceOf (" ", false, false);
+        }
+        case Target::StepLockVal:
+        {
+            auto* prm = lockParam (pattern().lockTarget[st.voice][st.step][t.track].load());
+            if (prm == nullptr) return "---";
+            return prm->getText (prm->convertTo0to1 ((float) v), 8);
+        }
         case Target::StepShift: return v > 0 ? "+" + juce::String (v) : juce::String (v);
         case Target::Tempo: return juce::String (processor.uiTempo.load(), 1);
         case Target::Sync: return v != 0 ? "on" : "off";
@@ -456,6 +501,25 @@ void PanelModel::setValue (const Target& t, int v)
             break;
         case Target::StepRoll:
             pattern().roll[st.voice][st.step] = (uint8_t) v;
+            markChanged();
+            break;
+        case Target::StepLockDest:
+        {
+            const int voice = st.voice < 5 ? st.voice : 5;
+            int idx = 0, pos = 0;
+            if (v > 0)
+                for (int i = 0; i < elixir::fwp::kNumModTargets; ++i)
+                    if (kModTargets[i].voice == voice && ++pos == v) { idx = i; break; }
+            auto& p = pattern();
+            p.lockTarget[st.voice][st.step][t.track] = (uint8_t) idx;
+            // start from the parameter's current value, so picking it doesn't change the sound yet
+            if (auto* prm = lockParam (idx))
+                p.lockValue[st.voice][st.step][t.track] = (uint8_t) juce::jlimit (0, 127, juce::roundToInt (prm->convertFrom0to1 (prm->getValue())));
+            markChanged();
+            break;
+        }
+        case Target::StepLockVal:
+            pattern().lockValue[st.voice][st.step][t.track] = (uint8_t) juce::jlimit (0, 127, v);
             markChanged();
             break;
         case Target::StepShift:
@@ -818,7 +882,10 @@ bool PanelModel::stepPressed (int index, bool popup)
             markChanged();
             break;
         case Step:
-            st.step = step;
+            if (st.step == step)
+                st.half = 1 - st.half;    // the selected step again: 1/2 <-> 2/2 (parameter locks)
+            else
+                st.step = step;
             break;
         default:
         {
@@ -903,6 +970,23 @@ void PanelModel::executeClear()
     messageTimer = 45;
     st.mode = Voice;
     markChanged();
+}
+
+juce::RangedAudioParameter* PanelModel::lockParam (int targetIndex) const
+{
+    if (targetIndex <= 0 || targetIndex >= elixir::fwp::kNumModTargets)
+        return nullptr;
+    const auto it = paramByPar.find (kModTargets[targetIndex].param);
+    return it != paramByPar.end() ? it->second : nullptr;
+}
+
+juce::String PanelModel::lockText (int track, int step, int slot) const
+{
+    const auto& p = pattern();
+    const int idx = p.lockTarget[track][step][slot].load();
+    auto* prm = lockParam (idx);
+    if (prm == nullptr) return "off";
+    return juce::String (kModTargets[idx].label) + " = " + prm->getText (prm->convertTo0to1 ((float) p.lockValue[track][step][slot].load()), 8);
 }
 
 bool PanelModel::lfoUnrouted() const

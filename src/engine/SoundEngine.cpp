@@ -33,6 +33,8 @@ namespace elixir
 
     SoundEngine::SoundEngine()
     {
+        for (auto& track : lockDest)
+            track.fill (PAR_NONE);
         decimationRate.fill (1.f);
         loadKit (kInitKit);
     }
@@ -314,6 +316,37 @@ namespace elixir
         float newValue = originalValue + amount * (value * 2.f - 1.f);
         newValue = newValue < 0.f ? 0 : newValue > 1.f ? 1.f : newValue;
         applyParam (dest, toU8 (newValue * 127), newValue, true);
+    }
+
+    void SoundEngine::applyStepLocks (int track, const uint8_t* targets, const uint8_t* values) noexcept
+    {
+        if (track < 0 || track >= 7)
+            return;
+        for (int i = 0; i < 2; ++i)
+        {
+            auto& dest = lockDest[(size_t) track][(size_t) i];
+            // autoNode_setDestination(): the old destination goes back to its knob value
+            if (dest != PAR_NONE)
+                applyParam (dest, knobs[dest], knobs[dest] / 127.f, false);
+            dest = targets[i] < kNumModTargets ? kModTargets[targets[i]].param : (uint16_t) PAR_NONE;
+            // autoNode_updateValue()
+            if (dest != PAR_NONE)
+            {
+                const auto v = (uint8_t) std::min<int> (values[i], 127);
+                applyParam (dest, v, v / 127.f, false);
+            }
+        }
+    }
+
+    void SoundEngine::releaseStepLocks() noexcept
+    {
+        for (auto& track : lockDest)
+            for (auto& dest : track)
+            {
+                if (dest != PAR_NONE)
+                    applyParam (dest, knobs[dest], knobs[dest] / 127.f, false);
+                dest = PAR_NONE;
+            }
     }
 
     void SoundEngine::trigger (int track, uint8_t velocity) noexcept

@@ -84,7 +84,7 @@ namespace elixir
         }
     }
 
-    void RateAdapter::trigger (int track, uint8_t velocity) noexcept
+    void RateAdapter::trigger (int track, uint8_t velocity, const uint8_t* lockTargets, const uint8_t* lockValues) noexcept
     {
         if (resampling)
         {
@@ -92,6 +92,8 @@ namespace elixir
             // delay is reported to the DAW). Render the engine up to that moment, then trigger.
             generateUpTo ((int64_t) std::ceil (outCount * step - 1.0e-9));
         }
+        if (lockTargets != nullptr && lockValues != nullptr)
+            engine.applyStepLocks (track, lockTargets, lockValues);
         engine.trigger (track, velocity);
     }
 

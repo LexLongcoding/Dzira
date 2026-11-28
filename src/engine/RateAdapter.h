@@ -15,7 +15,9 @@ namespace elixir
         void prepare (double hostRate);
 
         /** Trigger a track at the current output position (sample-accurate in both modes). */
-        void trigger (int track, uint8_t velocity) noexcept;
+        void trigger (int track, uint8_t velocity) noexcept { trigger (track, velocity, nullptr, nullptr); }
+        /** With a sequencer step's parameter locks (applied at the same moment as the hit). */
+        void trigger (int track, uint8_t velocity, const uint8_t* lockTargets, const uint8_t* lockValues) noexcept;
 
         void render (float* left, float* right, int n) noexcept { render (left, right, nullptr, nullptr, n); }
         /** left2 / right2: the second stereo output, or null when the host hasn't enabled it. */

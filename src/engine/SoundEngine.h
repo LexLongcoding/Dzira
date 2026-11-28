@@ -40,6 +40,14 @@ namespace elixir
         /** Trigger a track. Ends the current tick early so the hit lands on this exact sample. */
         void trigger (int track, uint8_t velocity) noexcept;
 
+        /** A sequencer step's parameter locks (firmware seq_parseAutomationNodes, before the trigger):
+            each of the track's two nodes first puts its previous parameter back to the knob value, then
+            sets its new one. target = index into kModTargets (0 = none), value 0-127. */
+        void applyStepLocks (int track, const uint8_t* targets, const uint8_t* values) noexcept;
+
+        /** Puts every locked parameter back to its knob value (the sequencer stopped). */
+        void releaseStepLocks() noexcept;
+
         /** Render n stereo samples as -1..1 floats: the main output ("St1"), and optionally the second
             stereo output ("St2"; null if the host hasn't enabled it, then St2 / L2 / R2 fall back to
             the main output like the hardware does when nothing is plugged into those jacks). */
@@ -74,6 +82,7 @@ namespace elixir
         std::array<uint16_t, 2 * kNumVoices> lastDest {}; // targets modulated in the previous tick
 
         std::array<uint8_t, fwp::kNumSoundParams> knobs {};
+        std::array<std::array<uint16_t, 2>, 7> lockDest {};    // per track: the parameter each node holds
         std::array<float, kNumVoices + 1> decimationRate {};   // [6] = all voices
         std::array<float, kNumVoices> decimationCount {};
         std::array<int16_t, kNumVoices> heldSample {};

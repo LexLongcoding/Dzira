@@ -9,6 +9,8 @@
 //    shift (-7..+7 eighths of a step), on the firmware's grid of 24 pulses per step. A step shifted
 //    early is looked at one step ahead; when two hits of a track land on the same pulse, the later
 //    step's wins (firmware priority next > current > prev);
+//  - parameter locks (firmware Step param1/param2): two per step, a modulation-target index (0 = none)
+//    and a value 0-127; handed out with each hit (firedLocks()) for the engine to apply;
 //  - song mode (firmware seq_activeSong): a list of up to 64 entries, each a pattern slot, END (stop) or
 //    LOOP (back to the start). An entry lasts as long as its pattern's longest track. The song starts at
 //    the song start (step 0), so the DAW's position picks the song position, like everything else.
@@ -60,6 +62,19 @@ namespace elixir
             probability[t][s] = 100;
             roll[t][s] = 0;
             shift[t][s] = 0;
+            for (int k = 0; k < kLocksPerStep; ++k)
+            {
+                lockTarget[t][s][k] = 0;
+                lockValue[t][s][k] = 0;
+            }
+        }
+
+        bool hasLocks (int t, int s) const noexcept
+        {
+            for (int k = 0; k < kLocksPerStep; ++k)
+                if (lockTarget[t][s][k] != 0)
+                    return true;
+            return false;
         }
 
         /** Copies one step (everything about it) from `from` (track ft, step fs) to track t, step s. */
@@ -69,6 +84,11 @@ namespace elixir
             probability[t][s] = from.probability[ft][fs].load();
             roll[t][s] = from.roll[ft][fs].load();
             shift[t][s] = from.shift[ft][fs].load();
+            for (int k = 0; k < kLocksPerStep; ++k)
+            {
+                lockTarget[t][s][k] = from.lockTarget[ft][fs][k].load();
+                lockValue[t][s][k] = from.lockValue[ft][fs][k].load();
+            }
         }
 
         void copyTrack (const Pattern& from, int ft, int t) noexcept
@@ -93,7 +113,7 @@ namespace elixir
                 if (length[t] != 16 || ! swing[t])
                     return false;
                 for (int s = 0; s < kSeqSteps; ++s)
-                    if (velocity[t][s] != 0 || probability[t][s] != 100 || roll[t][s] != 0 || shift[t][s] != 0)
+                    if (velocity[t][s] != 0 || probability[t][s] != 100 || roll[t][s] != 0 || shift[t][s] != 0 || hasLocks (t, s))
                         return false;
             }
             return shuffle == 0;
@@ -103,6 +123,9 @@ namespace elixir
         std::atomic<uint8_t> probability[kSeqTracks][kSeqSteps];  // 0-100
         std::atomic<uint8_t> roll[kSeqTracks][kSeqSteps];         // firmware "flam": 0 off, 1 x2, 2 x3, 3 x4, 4 x6, 5 x8
         std::atomic<int8_t> shift[kSeqTracks][kSeqSteps];         // -7..+7 eighths of a step (firmware step shift)
+        static constexpr int kLocksPerStep = 2;
+        std::atomic<uint8_t> lockTarget[kSeqTracks][kSeqSteps][kLocksPerStep];   // kModTargets index, 0 = none
+        std::atomic<uint8_t> lockValue[kSeqTracks][kSeqSteps][kLocksPerStep];    // 0-127
         std::atomic<uint8_t> length[kSeqTracks];                  // 1-64
         std::atomic<bool> swing[kSeqTracks];                      // this track follows the swing
         std::atomic<uint8_t> shuffle;                             // 0-127
@@ -374,6 +397,10 @@ namespace elixir
         std::atomic<int> uiSongPos { -1 };
         std::atomic<bool> songFinished { false };   // set when a song reaches END (the processor stops PLAY)
 
+        /** The parameter locks of the hit being fired (valid inside the fire callback). */
+        struct StepLocks { uint8_t target[2] {}; uint8_t value[2] {}; };
+        const StepLocks& firedLocks() const noexcept { return fired; }
+
         std::array<Pattern, kPatternSlots> patterns;
         std::atomic<int> selectedSlot { 0 };
 
@@ -491,6 +518,7 @@ namespace elixir
                 if (x >= limit)
                     return;
                 const uint8_t vel = pending[(size_t) bt][(size_t) bi].velocity;
+                fired = pending[(size_t) bt][(size_t) bi].locks;
                 auto& list = pending[(size_t) bt];
                 list[(size_t) bi] = list[(size_t) (numPending[(size_t) bt] - 1)];
                 --numPending[(size_t) bt];
@@ -503,7 +531,7 @@ namespace elixir
         }
 
         /** Puts a hit on a track's list; a hit already on that pulse is replaced (the later step wins). */
-        void schedule (int t, double q, uint8_t vel) noexcept
+        void schedule (int t, double q, uint8_t vel, const StepLocks& locks) noexcept
         {
             auto& list = pending[(size_t) t];
             const double tol = kStep / (2.0 * kPulses);
@@ -511,10 +539,11 @@ namespace elixir
                 if (std::abs (list[(size_t) i].ppq - q) < tol)
                 {
                     list[(size_t) i].velocity = vel;
+                    list[(size_t) i].locks = locks;
                     return;
                 }
             if (numPending[(size_t) t] < kMaxPending)
-                list[(size_t) (numPending[(size_t) t]++)] = { q, vel };
+                list[(size_t) (numPending[(size_t) t]++)] = { q, vel, locks };
         }
 
         /** Schedules a step's hits. part < 0: only the ones shifted before the step (looked at one step
@@ -527,13 +556,19 @@ namespace elixir
             const int hits = kRollHits[rollSetting];
             const int sh = std::max (-kMaxShift, std::min (kMaxShift, (int) p.shift[t][idx].load (std::memory_order_relaxed)));
             const double start = stepTime (n, shuffle);
+            StepLocks locks;
+            for (int k = 0; k < 2; ++k)
+            {
+                locks.target[k] = p.lockTarget[t][idx][k].load (std::memory_order_relaxed);
+                locks.value[k] = p.lockValue[t][idx][k].load (std::memory_order_relaxed);
+            }
             for (int h = 0; h < hits; ++h)
             {
                 const int pulse = h * (kPulses / hits) + 3 * sh;   // firmware: shift x 3 pulses
                 if (part < 0 && pulse >= 0) continue;
                 if (part > 0 && pulse < 0) continue;
                 const double q = (part == 0 && pulse < 0) ? start : start + (double) pulse * (kStep / kPulses);
-                schedule (t, std::max (q, notBefore), vel);
+                schedule (t, std::max (q, notBefore), vel, locks);
             }
         }
 
@@ -668,7 +703,8 @@ namespace elixir
         int stepSlot = -1;
         uint32_t rng = 0x2545F491u;
 
-        struct Hit { double ppq; uint8_t velocity; };
+        struct Hit { double ppq; uint8_t velocity; StepLocks locks; };
+        StepLocks fired;
         std::array<std::array<Hit, kMaxPending>, kSeqTracks> pending {};
         std::array<int, kSeqTracks> numPending {};
         std::array<int64_t, kSeqTracks> lookaheadStep { kNone, kNone, kNone, kNone, kNone, kNone, kNone };

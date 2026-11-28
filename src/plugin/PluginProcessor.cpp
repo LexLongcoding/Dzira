@@ -201,6 +201,7 @@ void ElixirProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Midi
             noteHolds.fill (-1);
         }
         playRequested = false;
+        adapter.engine.releaseStepLocks();   // locked sounds go back to the knobs when playback starts / stops
     }
     wasTransportPlaying = hostPlaying;
 
@@ -223,6 +224,8 @@ void ElixirProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Midi
             freePpq += numSamples * transport.ppqPerSample;
         }
     }
+    if (freeRunning && ! freeRun)
+        adapter.engine.releaseStepLocks();   // Dzira's own clock stopped
     freeRunning = freeRun;
     uiFreeRunning = freeRun;
 
@@ -248,7 +251,8 @@ void ElixirProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Midi
         const int at = juce::jlimit (pos, numSamples, sample);
         renderSegment (buffer, pos, at);
         pos = at;
-        adapter.trigger (track, velocity);
+        const auto& locks = sequencer.firedLocks();
+        adapter.trigger (track, velocity, locks.target, locks.value);
     };
 
     int seqPos = 0;
@@ -404,6 +408,19 @@ juce::ValueTree ElixirProcessor::patternsToTree() const
             }
             if (anyTiming)
                 pat.setProperty (juce::String (kTrackKeys[t]) + "_timing", timing, nullptr);
+
+            // parameter locks: per step target1 value1 target2 value2 as hex pairs; only if any is set
+            juce::String locks;
+            bool anyLock = false;
+            for (int s = 0; s < elixir::kSeqSteps; ++s)
+                for (int k = 0; k < elixir::Pattern::kLocksPerStep; ++k)
+                {
+                    anyLock = anyLock || p.lockTarget[t][s][k].load() != 0;
+                    locks << juce::String::toHexString ((int) p.lockTarget[t][s][k].load()).paddedLeft ('0', 2)
+                          << juce::String::toHexString ((int) p.lockValue[t][s][k].load()).paddedLeft ('0', 2);
+                }
+            if (anyLock)
+                pat.setProperty (juce::String (kTrackKeys[t]) + "_locks", locks, nullptr);
         }
         pat.setProperty ("lengths", lengths.joinIntoString (","), nullptr);
         int swingMask = 0;
@@ -466,6 +483,16 @@ void ElixirProcessor::patternsFromTree (const juce::ValueTree& seq)
                 p.velocity[t][s] = (uint8_t) juce::jlimit (0, 127, steps.substring (s * 4, s * 4 + 2).getHexValue32());
                 p.probability[t][s] = (uint8_t) juce::jlimit (0, 100, steps.substring (s * 4 + 2, s * 4 + 4).getHexValue32());
             }
+            const auto locks = pat.getProperty (juce::String (kTrackKeys[t]) + "_locks").toString();
+            for (int s = 0; s < elixir::kSeqSteps; ++s)
+                for (int k = 0; k < elixir::Pattern::kLocksPerStep; ++k)
+                {
+                    const int at = (s * elixir::Pattern::kLocksPerStep + k) * 4;
+                    if (at + 4 > locks.length()) break;
+                    const int target = locks.substring (at, at + 2).getHexValue32();
+                    p.lockTarget[t][s][k] = (uint8_t) (target < elixir::fwp::kNumModTargets ? target : 0);
+                    p.lockValue[t][s][k] = (uint8_t) juce::jlimit (0, 127, locks.substring (at + 2, at + 4).getHexValue32());
+                }
             const auto timing = pat.getProperty (juce::String (kTrackKeys[t]) + "_timing").toString();
             for (int s = 0; s < elixir::kSeqSteps && (s + 1) * 2 <= timing.length(); ++s)
             {

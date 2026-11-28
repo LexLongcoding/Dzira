@@ -4,6 +4,7 @@
 #include "plugin/PluginProcessor.h"
 
 #include <cstdio>
+#include <vector>
 
 static int failures = 0;
 static void check (bool ok, const char* what)
@@ -305,6 +306,67 @@ int main()
         check (sq.songMode.load() && sq.song[0].load() == 3 && sq.song[2].load() == 7 && sq.song[3].load() == elixir::kSongLoop
                    && sq.song[4].load() == elixir::kSongEnd && sq.songEnd() == 3,
                "the song list and song mode are saved with the project");
+    }
+
+    {
+        // parameter locks: D1 steps 1 and 5 on, step 1 locks Coarse to 127. Step 1 sounds different from
+        // the same pattern without the lock; step 5 (no lock) sounds the same in both (the lock is undone)
+        auto play = [] (bool lock, PanelModel** modelOut = nullptr)
+        {
+            auto q = std::make_unique<ElixirProcessor>();
+            set (*q, "d1_aeg_decay", 20.0f);
+            auto& pp = q->sequencer.patterns[0];
+            pp.velocity[0][0] = 100;
+            pp.velocity[0][4] = 100;
+            if (lock) { pp.lockTarget[0][0][0] = 2; pp.lockValue[0][0][0] = 127; }   // kModTargets[2] = D1 Coarse
+            q->prepareToPlay (44100.0, 441);
+            q->playRequested = true;                     // Dzira's own clock, 120 BPM
+            std::vector<float> out;
+            for (int b = 0; b < 70; ++b)                 // ~0.7 s: steps 1-6
+            {
+                juce::AudioBuffer<float> buffer (2, 441);
+                buffer.clear();
+                juce::MidiBuffer midi;
+                q->processBlock (buffer, midi);
+                out.insert (out.end(), buffer.getReadPointer (0), buffer.getReadPointer (0) + 441);
+            }
+            juce::ignoreUnused (modelOut);
+            return out;
+        };
+        const auto plain = play (false), locked = play (true);
+        const int stepLen = 5512;                         // a 16th at 120 BPM, 44.1 kHz
+        double diffStep1 = 0.0, diffStep5 = 0.0;
+        for (int i = 0; i < 2000; ++i)
+        {
+            diffStep1 += std::abs (plain[(size_t) i] - locked[(size_t) i]);
+            diffStep5 += std::abs (plain[(size_t) (4 * stepLen + 50 + i)] - locked[(size_t) (4 * stepLen + 50 + i)]);
+        }
+        std::printf ("  lock test: difference on step 1 %.3f, on step 5 %.6f\n", diffStep1, diffStep5);
+        check (diffStep1 > 1.0 && diffStep5 < 1.0e-3, "a parameter lock changes its step and is undone on the next step");
+
+        // the PANEL's STEP page 2/2 writes locks; picking a parameter starts from its current value
+        auto pk = std::make_unique<ElixirProcessor>();
+        auto& m = pk->panelModel();
+        set (*pk, "d1_osc_coarse", 40.0f);
+        m.voicePressed (0);
+        m.modePressed (0);          // VOICE again: STEP mode
+        if (pk->panelState.mode != PanelModes::Step) m.modePressed (0);
+        m.stepPressed (6, false);   // step 7
+        m.stepPressed (6, false);   // again: 2/2 (locks)
+        const auto t = m.currentTargets();
+        const bool layout = pk->panelState.half == 1 && t[4].kind == PanelModes::Target::StepLockDest
+                            && t[5].kind == PanelModes::Target::StepLockVal;
+        m.setValue (t[4], 1);       // first D1 parameter (Coarse)
+        const int startValue = pk->sequencer.patterns[0].lockValue[0][6][0].load();
+        m.setValue (t[5], 100);
+        juce::MemoryBlock mb;
+        pk->getStateInformation (mb);
+        auto pr = std::make_unique<ElixirProcessor>();
+        pr->setStateInformation (mb.getData(), (int) mb.getSize());
+        const auto& lp = pr->sequencer.patterns[0];
+        check (layout && startValue == value (*pk, "d1_osc_coarse") && lp.lockTarget[0][6][0].load() == 2
+                   && lp.lockValue[0][6][0].load() == 100 && lp.lockTarget[0][6][1].load() == 0,
+               "STEP page 2/2 sets a lock (starting at the knob's value), saved with the project");
     }
 
     dir.deleteRecursively();
