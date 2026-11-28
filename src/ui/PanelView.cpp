@@ -335,7 +335,7 @@ void PanelView::updateDisplay()
             c.titleRight = n > 0 ? juce::String (model.fileIndex + 1) + "/" + juce::String (n) : juce::String ("EMPTY");
             fillColumns();
             if (n == 0)
-                c.message = "Nothing saved yet in\nDocuments\\Elixir. Right-click here\nto load a file from anywhere.";
+                c.message = "Nothing saved yet in\nDocuments\\Dzira. Right-click here\nto load a file from anywhere.";
             else
             {
                 auto line = [&] (int i, bool sel)
@@ -758,7 +758,7 @@ void PanelView::showDisplayMenu()
     m.addSubMenu ("Save to a file", save);
     if (st.mode == PanelModes::Save)
         m.addItem (2, "Type the name...");
-    m.addItem (3, "Open the Elixir folder");
+    m.addItem (3, "Open the Dzira folder");
 
     m.showMenuAsync (juce::PopupMenu::Options().withMousePosition(), [this, kinds] (int r)
     {
@@ -766,7 +766,7 @@ void PanelView::showDisplayMenu()
         {
             const auto kind = kinds[r - 10];
             chooser = std::make_unique<juce::FileChooser> ("Load", ElixirProcessor::folderFor (kind),
-                                                           "*" + ElixirProcessor::extensionFor (kind));
+                                                           ElixirProcessor::wildcardFor (kind));
             chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles,
                                   [this, kind] (const juce::FileChooser& fc)
                                   {
@@ -782,7 +782,7 @@ void PanelView::showDisplayMenu()
         {
             const auto kind = kinds[r - 20];
             chooser = std::make_unique<juce::FileChooser> ("Save", ElixirProcessor::folderFor (kind),
-                                                           "*" + ElixirProcessor::extensionFor (kind));
+                                                           ElixirProcessor::wildcardFor (kind));
             chooser->launchAsync (juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::canSelectFiles
                                       | juce::FileBrowserComponent::warnAboutOverwriting,
                                   [this, kind] (const juce::FileChooser& fc)

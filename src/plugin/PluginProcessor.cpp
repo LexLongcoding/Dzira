@@ -473,7 +473,11 @@ void ElixirProcessor::patternsFromTree (const juce::ValueTree& seq)
 
 juce::File ElixirProcessor::folderFor (FileKind kind)
 {
-    const auto base = juce::File::getSpecialLocation (juce::File::userDocumentsDirectory).getChildFile ("Elixir");
+    const auto docs = juce::File::getSpecialLocation (juce::File::userDocumentsDirectory);
+    const auto base = docs.getChildFile ("Dzira");
+    // renamed from "Elixir": copy the old folder once so earlier kits, patterns and setups show up
+    if (! base.isDirectory() && docs.getChildFile ("Elixir").isDirectory())
+        docs.getChildFile ("Elixir").copyDirectoryTo (base);
     switch (kind)
     {
         case FileKind::Kit:
@@ -490,10 +494,22 @@ juce::String ElixirProcessor::extensionFor (FileKind kind)
     {
         case FileKind::Kit:
         case FileKind::MorphKit: return ".SND";
-        case FileKind::Patterns: return ".elxpat";
-        case FileKind::Setup:    return ".elixir";
+        case FileKind::Patterns: return ".dzpat";
+        case FileKind::Setup:    return ".dzira";
     }
     return {};
+}
+
+juce::String ElixirProcessor::wildcardFor (FileKind kind)
+{
+    switch (kind)
+    {
+        case FileKind::Kit:
+        case FileKind::MorphKit: return "*.SND";
+        case FileKind::Patterns: return "*.dzpat;*.elxpat";
+        case FileKind::Setup:    return "*.dzira;*.elixir";
+    }
+    return "*";
 }
 
 bool ElixirProcessor::readSnd (const juce::File& file, Kit& kit)
@@ -595,7 +611,7 @@ bool ElixirProcessor::loadFile (FileKind kind, const juce::File& file)
     if (xml == nullptr)
         return false;
     auto tree = juce::ValueTree::fromXml (*xml);
-    if (kind == FileKind::Patterns && tree.hasType ("ElixirPatterns"))
+    if (kind == FileKind::Patterns && (tree.hasType ("DziraPatterns") || tree.hasType ("ElixirPatterns")))
     {
         patternsFromTree (tree.getChildWithName (kSequencerTag));
         markStateChanged();
@@ -625,7 +641,7 @@ bool ElixirProcessor::saveFile (FileKind kind, const juce::File& file, const juc
     juce::ValueTree tree;
     if (kind == FileKind::Patterns)
     {
-        tree = juce::ValueTree ("ElixirPatterns");
+        tree = juce::ValueTree ("DziraPatterns");
         tree.setProperty ("name", name, nullptr);
         tree.appendChild (patternsToTree(), nullptr);
     }

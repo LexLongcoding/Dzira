@@ -1,5 +1,5 @@
-# Elixir: VST3 drum synthesizer (sound engine ported from the GPL-3.0 LXR-02 firmware).
-# Elixir is GPL-3.0; JUCE is used under its open-source (AGPLv3) licence option.
+# Dzira (formerly "Elixir"): VST3 drum synthesizer (sound engine ported from the GPL-3.0 LXR-02 firmware).
+# The CMake target and code names stay "Elixir"; the product is called Dzira. Dzira is GPL-3.0; JUCE is used under its open-source (AGPLv3) licence option.
 cmake_minimum_required(VERSION 3.22)
 
 project(Elixir VERSION 0.1.0 LANGUAGES C CXX)
@@ -49,11 +49,11 @@ target_include_directories(elixir_seqtest PRIVATE src)
 
 # --- The plugin ---------------------------------------------------------------
 juce_add_plugin(Elixir
-    PRODUCT_NAME             "Elixir"
-    COMPANY_NAME             "Elixir"
+    PRODUCT_NAME             "Dzira"
+    COMPANY_NAME             "Dzira"
     BUNDLE_ID                "com.elixir.drumsynth"
     PLUGIN_MANUFACTURER_CODE Elxr
-    PLUGIN_CODE              Exr1
+    PLUGIN_CODE              Exr1                       # kept from "Elixir" so saved projects still load
     FORMATS                  VST3 Standalone
     IS_SYNTH                 TRUE
     NEEDS_MIDI_INPUT         TRUE

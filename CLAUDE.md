@@ -1,6 +1,11 @@
-# Elixir — project brief
+# Dzira (formerly "Elixir") — project brief
 
-Elixir is a VST3 drum synthesizer plugin (Windows first). It ports the sound engine of the
+Dzira is a VST3 drum synthesizer plugin (Windows first). Renamed from Elixir on Nov 27 2026 (owner: avoids
+confusion with the M-VAVE port). Visible name, wordmark, folders (Documents/Dzira, %APPDATA%/Dzira, old
+Elixir folders copied once), file types (.dzpat / .dzira; .elxpat / .elixir still load), zip
+(Desktop\Dzira-VST3.zip), installer ("Install Dzira.cmd" also removes Elixir.vst3) are Dzira. Kept on
+purpose so saved projects load: plugin codes Elxr / Exr1, state type "ElixirState". Code names
+(ElixirProcessor, namespace elixir, CMake target Elixir, repo folder) stay "Elixir". It ports the sound engine of the
 open-source Erica Synths / Sonic Potions **LXR-02** firmware into a plugin. The interface
 follows the hardware's layout, with Elixir's own name, colours and potion-bottle icon.
 
@@ -260,6 +265,11 @@ Elixir/
     (PLAY alone no longer turns song mode off: deviation, so the GRID toggle stays put). GRID: song strip
     (2 x 32 boxes, click past the end adds the pattern shown, click an entry for a menu, SONG MODE toggle).
     GRID / PANEL follow the playing entry's pattern.
+  - GRID copy / paste + velocity (owner request, Nov 27 2026, like iZotope Break Tweaker): right-click a slot
+    = copy / paste pattern / paste line into a track; right-click a name = copy / paste / clear line.
+    Clipboard is static (shared by all instances). Velocity = bar height (min 14 px = 1, full = 127):
+    drag up/down from a cell (decided after 4 px: vertical = velocity, sideways = paint), keep dragging
+    sideways to draw velocities over the row's on-cells; click still cycles on > accent > off.
   - Not done in M7: per-voice multi-out (beyond the LXR's St1/St2), parameter locks,
     PERF roll, RELOAD; an Inno Setup installer (Inno isn't installed; the .cmd covers it).
 - Firmware: `third_party/lxr02-firmware` = github.com/erica-synths/lxr-desktop-app (submodule).

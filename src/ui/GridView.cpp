@@ -128,6 +128,71 @@ GridView::Hit GridView::hitAt (juce::Point<int> pi) const
 
 // ---- actions --------------------------------------------------------------------------------------
 
+namespace
+{
+    /** Copied pattern or line. Static: shared by every Dzira instance in the DAW. */
+    struct Clipboard
+    {
+        elixir::Pattern pattern;
+        int kind = 0;       // 0 empty, 1 whole pattern, 2 one line (track)
+        int track = 0;      // the line's track
+        int slot = 0;       // copied from
+    };
+    Clipboard& clipboard() { static Clipboard c; return c; }
+}
+
+int GridView::columnAtX (float x) const
+{
+    for (int c = 0; c < 16; ++c)
+    {
+        const auto r = cellRect (0, c).expanded (kColGap * 0.5f, 0.0f);
+        if (x >= r.getX() && x < r.getRight()) return c;
+    }
+    return x < columnX (0) ? 0 : 15;
+}
+
+int GridView::velocityAtY (juce::Rectangle<float> cell, float y)
+{
+    // the bar's top edge follows the mouse: top of the cell = 127, bottom = 1
+    const float minH = 14.0f;
+    const float h = juce::jlimit (minH, cell.getHeight(), cell.getBottom() - y);
+    return juce::jlimit (1, 127, 1 + juce::roundToInt ((h - minH) / (cell.getHeight() - minH) * 126.0f));
+}
+
+float GridView::barTop (juce::Rectangle<float> cell, int velocity)
+{
+    const float minH = 14.0f;
+    return cell.getBottom() - (minH + (cell.getHeight() - minH) * (float) (velocity - 1) / 126.0f);
+}
+
+void GridView::showLineMenu (int track)
+{
+    auto& clip = clipboard();
+    juce::PopupMenu m;
+    m.addSectionHeader (juce::String (kNames[track]) + ", pattern " + juce::String (viewedSlot() + 1));
+    m.addItem (1, "Show on the PANEL");
+    m.addSeparator();
+    m.addItem (2, "Copy line");
+    m.addItem (3, clip.kind == 2 ? "Paste line (" + juce::String (kNames[clip.track]) + ", pattern " + juce::String (clip.slot + 1) + ")"
+                                 : juce::String ("Paste line"),
+               clip.kind == 2);
+    m.addItem (4, "Clear line");
+    m.showMenuAsync (juce::PopupMenu::Options().withTargetScreenArea (localAreaToGlobal (nameRect (track).toNearestInt())),
+                     [this, track] (int r)
+                     {
+                         auto& c = clipboard();
+                         if (r == 1)
+                         {
+                             st.voice = track;
+                             if (st.mode != PanelModes::Voice && st.mode != PanelModes::Step) st.mode = PanelModes::Voice;
+                         }
+                         if (r == 2) { c.pattern.copyTrack (pattern(), track, c.track = track); c.kind = 2; c.slot = viewedSlot(); }
+                         if (r == 3 && c.kind == 2) { pattern().copyTrack (c.pattern, c.track, track); changed(); }
+                         if (r == 4) { pattern().clearTrack (track); changed(); }
+                         repaint();
+                     });
+}
+
 void GridView::setStep (int track, int step, uint8_t velocity)
 {
     auto& cell = pattern().velocity[track][step];
@@ -176,7 +241,16 @@ void GridView::showSlotMenu (int slot)
     m.addSubMenu ("Set trigger key", keys);
     m.addItem (2, "Reset all trigger keys (60-75)");
     m.addSeparator();
-    m.addItem (3, "Copy pattern to the next slot", slot + 1 < elixir::kPatternSlots);
+    auto& clip = clipboard();
+    m.addItem (3, "Copy pattern");
+    m.addItem (5, clip.kind == 1 ? "Paste pattern (from pattern " + juce::String (clip.slot + 1) + ")" : juce::String ("Paste pattern"),
+               clip.kind == 1);
+    juce::PopupMenu lines;
+    if (clip.kind == 2)
+        for (int t = 0; t < elixir::kSeqTracks; ++t)
+            lines.addItem (200 + t, kNames[t], true, t == clip.track);
+    m.addSubMenu (clip.kind == 2 ? "Paste line (" + juce::String (kNames[clip.track]) + ") into" : juce::String ("Paste line into"),
+                  lines, clip.kind == 2);
     m.addItem (4, "Clear pattern");
 
     m.showMenuAsync (juce::PopupMenu::Options().withTargetScreenArea (localAreaToGlobal (slotRect (slot).toNearestInt())),
@@ -185,10 +259,11 @@ void GridView::showSlotMenu (int slot)
                          if (r == 1) processor.startLearn (owner);
                          if (r == 2) processor.resetSlotKeys();
                          if (r >= 100) processor.assignNote (owner, r - 100);
-                         if (r == 3)
-                         {
-                             seq.patterns[(size_t) slot + 1].copyFrom (seq.patterns[(size_t) slot]);
-                         }
+                         auto& c = clipboard();
+                         if (r == 3) { c.pattern.copyFrom (seq.patterns[(size_t) slot]); c.kind = 1; c.slot = slot; }
+                         if (r == 5 && c.kind == 1) seq.patterns[(size_t) slot].copyFrom (c.pattern);
+                         if (r >= 200 && r < 200 + elixir::kSeqTracks && c.kind == 2)
+                             seq.patterns[(size_t) slot].copyTrack (c.pattern, c.track, r - 200);
                          if (r == 4) seq.patterns[(size_t) slot].clear();
                          if (r > 0) changed();
                          repaint();
@@ -355,6 +430,7 @@ void GridView::mouseDown (const juce::MouseEvent& e)
             else clearArmed = 60;
             break;
         case Region::Name:
+            if (popup) { showLineMenu (drag.index); break; }
             st.voice = drag.index;   // shown on the PANEL
             if (st.mode != PanelModes::Voice && st.mode != PanelModes::Step) st.mode = PanelModes::Voice;
             break;
@@ -385,7 +461,11 @@ void GridView::mouseDown (const juce::MouseEvent& e)
             if (popup) { showStepMenu (drag.index, step); drag = {}; break; }
             const int vel = pattern().velocity[drag.index][step].load();
             paintVelocity = vel == 0 ? elixir::kVelocityOn : (vel < elixir::kVelocityAccent ? elixir::kVelocityAccent : 0);
-            setStep (drag.index, step, paintVelocity);
+            downPos = e.position;
+            cellDrag = CellDrag::Undecided;
+            turnedOn = vel == 0;
+            if (turnedOn)
+                setStep (drag.index, step, paintVelocity);   // an empty cell comes on straight away
             break;
         }
         default: break;
@@ -400,9 +480,33 @@ void GridView::mouseDrag (const juce::MouseEvent& e)
 
     if (drag.region == Region::Cell)
     {
-        const auto h = hitAt (e.getPosition());
-        if (h.region == Region::Cell && h.index == drag.index)
-            setStep (h.index, st.bar * 16 + h.column, paintVelocity);
+        if (cellDrag == CellDrag::Undecided)
+        {
+            const auto d = e.position - downPos;
+            if (std::abs (d.x) < 4.0f && std::abs (d.y) < 4.0f)
+                return;
+            // up / down first: velocity; sideways first: paint along the row
+            cellDrag = std::abs (d.y) > std::abs (d.x) ? CellDrag::Velocity : CellDrag::Paint;
+            if (cellDrag == CellDrag::Paint && ! turnedOn)
+                setStep (drag.index, st.bar * 16 + drag.column, paintVelocity);
+        }
+        if (cellDrag == CellDrag::Paint)
+        {
+            const auto h = hitAt (e.getPosition());
+            if (h.region == Region::Cell && h.index == drag.index)
+                setStep (h.index, st.bar * 16 + h.column, paintVelocity);
+        }
+        else
+        {
+            // the cell under the mouse (in this row) that is on gets the velocity of the mouse height
+            const int c = columnAtX (e.position.x);
+            const int step = st.bar * 16 + c;
+            if (pattern().velocity[drag.index][step].load() > 0)
+            {
+                setStep (drag.index, step, (uint8_t) velocityAtY (cellRect (drag.index, c), e.position.y));
+                velEditColumn = c;
+            }
+        }
     }
     else if (drag.region == Region::Length || drag.region == Region::Swing)
     {
@@ -425,7 +529,15 @@ void GridView::mouseDrag (const juce::MouseEvent& e)
     repaint();
 }
 
-void GridView::mouseUp (const juce::MouseEvent&) { drag = {}; }
+void GridView::mouseUp (const juce::MouseEvent&)
+{
+    // a click (no drag) on a cell that was on: on -> accent -> off
+    if (drag.region == Region::Cell && cellDrag == CellDrag::Undecided && ! turnedOn)
+        setStep (drag.index, st.bar * 16 + drag.column, paintVelocity);
+    drag = {};
+    velEditColumn = -1;
+    repaint();
+}
 
 void GridView::mouseMove (const juce::MouseEvent& e)
 {
@@ -438,11 +550,11 @@ void GridView::mouseMove (const juce::MouseEvent& e)
                         : hand ? juce::MouseCursor::PointingHandCursor : juce::MouseCursor::NormalCursor);
         switch (h.region)
         {
-            case Region::Slot:   setTooltip ("Pattern " + juce::String (h.index + 1) + ": click to show and select it, hold its trigger key to play it. Right-click: key, copy, clear."); break;
-            case Region::Cell:   setTooltip ("Click: off > on > accent. Drag to paint. Right-click: probability, roll, shift."); break;
+            case Region::Slot:   setTooltip ("Pattern " + juce::String (h.index + 1) + ": click to show and select it, hold its trigger key to play it. Right-click: key, copy / paste, clear."); break;
+            case Region::Cell:   setTooltip ("Click: off > on > accent. Drag sideways to paint, up/down for velocity. Right-click: probability, roll, shift."); break;
             case Region::Length: setTooltip ("Track length: drag up/down or use the mouse wheel. Right-click for a list."); break;
             case Region::Swing:  setTooltip ("Swing (the LXR's shuffle): drag up/down or use the mouse wheel."); break;
-            case Region::Name:   setTooltip ("Show this voice on the PANEL"); break;
+            case Region::Name:   setTooltip ("Click: show this voice on the PANEL. Right-click: copy / paste / clear this line."); break;
             case Region::Note:   setTooltip ("MIDI note that plays this voice: click to learn it from a pad or pick one"); break;
             case Region::Mute:   setTooltip ("Mute in the sequencer"); break;
             case Region::Solo:   setTooltip ("Solo in the sequencer (only soloed tracks play)"); break;
@@ -669,22 +781,38 @@ void GridView::paint (juce::Graphics& g)
                 }
 
             const auto off = (c / 4) % 2 ? kCellOffB : kCellOffA;
-            g.setColour ((vel == 0 ? off : (vel >= elixir::kVelocityAccent ? kCellAccent : kCellOn)).withMultipliedAlpha (alpha));
+            g.setColour (off.withMultipliedAlpha (alpha));
             g.fillRoundedRectangle (r, 6.0f);
+            const float top = vel > 0 ? barTop (r, vel) : r.getBottom();
+            if (vel > 0)
+            {
+                // velocity = the coloured bar's height (and brightness); accent fills the cell
+                const auto colour = vel >= elixir::kVelocityAccent ? kCellAccent
+                                                                   : kCellOn.darker (0.35f).interpolatedWith (kCellOn.brighter (0.25f), (float) vel / 126.0f);
+                g.setColour (colour.withMultipliedAlpha (alpha));
+                g.fillRoundedRectangle (r.withTop (top), 6.0f);
+            }
+
+            // dark ink on the bar, light ink above it
+            auto inkAt = [&] (float y) { return (y >= top ? juce::Colour (0xff120a1f).withAlpha (0.88f) : theme::text.withAlpha (0.85f)).withMultipliedAlpha (alpha); };
 
             if (vel > 0 && prob < 100)
             {
-                // probability: the dark part from the top is the chance it won't play
-                g.setColour (juce::Colour (0xff120a1f).withAlpha (0.55f * alpha));
-                g.fillRoundedRectangle (r.withHeight (r.getHeight() * (1.0f - prob / 100.0f)), 6.0f);
-                g.setColour (theme::text.withAlpha (alpha));
+                g.setColour (inkAt (r.getY() + 7.0f));
                 g.setFont (theme::mono (10.0f));
                 g.drawText (juce::String (prob) + "%", r.reduced (2.0f), juce::Justification::centredTop);
+            }
+            if (vel > 0 && drag.region == Region::Cell && cellDrag == CellDrag::Velocity && drag.index == t && velEditColumn == c)
+            {
+                // the number while dragging
+                g.setColour (inkAt (r.getCentreY()));
+                g.setFont (theme::mono (15.0f, true));
+                g.drawText (juce::String (vel), r, juce::Justification::centred);
             }
 
             const int roll = pat.roll[t][step].load();
             const int sh = pat.shift[t][step].load();
-            const auto ink = juce::Colour (0xff120a1f).withAlpha (0.88f * alpha);
+            const auto ink = inkAt (r.getBottom() - 8.0f);
             if (vel > 0 && roll > 0)
             {
                 // roll: one bar per hit along the bottom, and "x3" etc. in the middle
@@ -695,8 +823,10 @@ void GridView::paint (juce::Graphics& g)
                 for (int h = 0; h < hits; ++h)
                     g.fillRoundedRectangle (strip.getX() + h * gap + 0.5f, strip.getY(), juce::jmax (2.0f, gap - 2.5f), strip.getHeight(), 1.5f);
                 g.setFont (theme::mono (15.0f, true));
-                g.drawText ("x" + juce::String (hits), r.withTrimmedBottom (10.0f).withTrimmedTop (prob < 100 ? 10.0f : 0.0f),
-                            juce::Justification::centred);
+                g.setColour (inkAt (r.getCentreY() - 5.0f));
+                if (! (drag.region == Region::Cell && cellDrag == CellDrag::Velocity && drag.index == t && velEditColumn == c))
+                    g.drawText ("x" + juce::String (hits), r.withTrimmedBottom (10.0f).withTrimmedTop (prob < 100 ? 10.0f : 0.0f),
+                                juce::Justification::centred);
             }
             if (vel > 0 && sh != 0)
             {
@@ -706,7 +836,7 @@ void GridView::paint (juce::Graphics& g)
                 const float cy = r.getCentreY() - (roll > 0 ? 6.0f : 4.0f);
                 juce::Path arrow;
                 arrow.addTriangle (cx + 6.0f * d, cy, cx - 4.0f * d, cy - 6.5f, cx - 4.0f * d, cy + 6.5f);
-                g.setColour (ink);
+                g.setColour (inkAt (cy));
                 g.fillPath (arrow);
                 g.setFont (theme::mono (12.0f, true));
                 g.drawText (juce::String (std::abs (sh)), juce::Rectangle<float> (cx - 9.0f, cy + 7.0f, 18.0f, 14.0f),
@@ -762,7 +892,7 @@ void GridView::paint (juce::Graphics& g)
     swatch (kCellOn, kCellOn, "On");
     swatch (kCellAccent, kCellAccent, "Accent");
     g.setColour (theme::muted);
-    g.drawText ("Click a cell to cycle, drag to paint, right-click for probability, roll and shift. Per-track length allows polymeters, as on the hardware.",
+    g.drawText ("Click a cell to cycle, drag sideways to paint, up/down for velocity. Right-click a cell, a name or a slot for more.",
                 (int) x + 8, (int) ly, (int) (w - x - kLeft), 18, juce::Justification::centredLeft);
 
     // --- song strip

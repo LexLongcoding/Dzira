@@ -1,12 +1,14 @@
-# Elixir
+# Dzira
+
+(Formerly called "Elixir". Projects saved with Elixir open with Dzira.)
 
 A drum synthesizer plugin (VST3, Windows 64-bit). Six synthesized voices (three drums, snare,
 cymbal/clap, hihat), a 16-pattern step sequencer locked to your DAW, kits, morph and an FX bus,
 with a front panel modelled on the hardware it comes from.
 
-Elixir's sound engine is a port of the open-source **LXR-02** drum machine firmware by
+Dzira's sound engine is a port of the open-source **LXR-02** drum machine firmware by
 **Erica Synths** and **Sonic Potions**. The port follows the firmware line by line and is checked
-sample by sample against the original code (see `tools/reference/`). Elixir is a separate,
+sample by sample against the original code (see `tools/reference/`). Dzira is a separate,
 modified program and is **not made, affiliated with or endorsed by Erica Synths**. It reads and
 writes kit files (`.SND`) in the LXR-02's format.
 
@@ -17,23 +19,24 @@ writes kit files (`.SND`) in the LXR-02's format.
   reduction, at the firmware's own 44,140 Hz (resampled to your DAW's rate).
 - **PANEL view:** display, 4 knobs, encoder, SELECT / MODE / VOICE buttons, VOLUME faders, 16 step
   buttons and bars, working like the LXR (pages and names come from the firmware's menu).
-- **GRID view:** a 909-style grid with mute / solo, track lengths (polymeter), probability,
-  pattern slots and trigger keys.
+- **GRID view:** a 909-style grid with mute / solo, track lengths (polymeter), velocity (drag a step up /
+  down), probability, roll, shift, copy / paste of patterns and lines, pattern slots, trigger keys and a
+  song list.
 - **Sequencer:** 16 pattern slots x 7 tracks x 64 steps, swing, follows the DAW's position and loop,
   or runs on its own clock (PLAY). Hold a slot's trigger key to play that pattern. REC records
   played notes.
 - **MIDI:** any note or pad can play any voice (NOTE MAP, LEARN); MIDI Learn for every knob, fader
   and button.
 - **Kits and presets:** LOAD / SAVE kits (`.SND`), pattern sets and whole setups in
-  `Documents\Elixir`; morph between two kits.
+  `Documents\Dzira`; morph between two kits.
 - **FX bus:** distortion (tube, fold, clip), ring modulator, compressor, delay / ping-pong.
 - **Outputs:** per-voice routing to the main output, a second stereo output ("Out 2"), single
   channels or the FX bus.
 
 ## Installing
 
-Unzip `Elixir-VST3.zip` and double-click **Install Elixir.cmd** (Windows asks for permission), or
-copy the `Elixir.vst3` folder into `C:\Program Files\Common Files\VST3`. Rescan plugins in your DAW.
+Unzip `Dzira-VST3.zip` and double-click **Install Dzira.cmd** (Windows asks for permission), or
+copy the `Dzira.vst3` folder into `C:\Program Files\Common Files\VST3` (delete an old `Elixir.vst3` there: same plugin, earlier name). Rescan plugins in your DAW.
 
 ## Building
 
@@ -53,12 +56,12 @@ morph, FX, outputs). Firmware comparisons: `tools/reference/README.md`.
 
 ## Licence
 
-Elixir is free software: GNU General Public License v3 (`LICENSE`).
+Dzira is free software: GNU General Public License v3 (`LICENSE`).
 
 - The LXR-02 firmware (`third_party/lxr02-firmware`) is GPL-3.0-only with additional terms in its
   `NOTICE.md` (no use of the Erica Synths / LXR names or logos implying affiliation; modified
   versions must be marked as such). The hardware's front panel design is not covered by the GPL;
-  Elixir uses its own look, name and icon.
+  Dzira uses its own look, name and icon.
 - JUCE is used under its AGPLv3 option, which may be combined with GPLv3 (GPLv3 section 13).
 - Fonts (`assets/fonts`): Space Grotesk, Inter and JetBrains Mono, SIL Open Font License 1.1.
 - The firmware's transient (click) samples come from several sources noted in

@@ -36,7 +36,7 @@ void ElixirEditor::Root::paint (juce::Graphics& g)
 
     g.setColour (juce::Colour (0xfff1ecfa));
     g.setFont (theme::wordmark (24.0f));
-    g.drawText ("E L I X I R", 70, 22, 200, 24, juce::Justification::centredLeft);
+    g.drawText ("D Z I R A", 70, 22, 200, 24, juce::Justification::centredLeft);
     g.setColour (theme::muted);
     g.setFont (theme::ui (10.0f));
     g.drawText ("D I G I T A L   D R U M   S Y N T H E S I Z E R", 70, 46, 320, 12, juce::Justification::centredLeft);
@@ -112,7 +112,7 @@ ElixirEditor::ElixirEditor (ElixirProcessor& p)
     midiLearn.outlined = true;
     midiLearn.setBounds (1008, 22, 122, 36);
     midiLearn.setTooltip ("MIDI LEARN: click a knob, fader or button, then move or press a control on your MIDI controller.\n"
-                          "Right-click for: save these links as the default for new Elixir instances, load it, clear all.");
+                          "Right-click for: save these links as the default for new Dzira instances, load it, clear all.");
     midiLearn.onClick = [this]
     {
         auto& l = processor.midiLearn();
@@ -122,7 +122,7 @@ ElixirEditor::ElixirEditor (ElixirProcessor& p)
     {
         juce::PopupMenu m;
         m.addSectionHeader ("MIDI Learn links");
-        m.addItem (1, "Save as default for new Elixir instances");
+        m.addItem (1, "Save as default for new Dzira instances");
         m.addItem (2, "Load the default", MidiLearn::defaultFile().existsAsFile());
         m.addSeparator();
         m.addItem (3, "Clear all links in this project");
@@ -140,7 +140,7 @@ ElixirEditor::ElixirEditor (ElixirProcessor& p)
 
     logo.setBounds (20, 16, 300, 48);
     logo.setMouseCursor (juce::MouseCursor::PointingHandCursor);
-    logo.setTooltip ("About Elixir");
+    logo.setTooltip ("About Dzira");
     logo.onClick = [this] { showAbout(); };
     root.addAndMakeVisible (logo);
 
@@ -156,15 +156,15 @@ ElixirEditor::ElixirEditor (ElixirProcessor& p)
 void ElixirEditor::showAbout()
 {
     juce::AlertWindow::showMessageBoxAsync (
-        juce::MessageBoxIconType::NoIcon, "Elixir " JucePlugin_VersionString,
+        juce::MessageBoxIconType::NoIcon, "Dzira " JucePlugin_VersionString,
         "A drum synthesizer.\n\n"
-        "Elixir's sound engine, sequencer timing, kits and FX are a port of the open-source LXR-02 "
+        "Dzira's sound engine, sequencer timing, kits and FX are a port of the open-source LXR-02 "
         "drum machine firmware by Erica Synths and Sonic Potions, used under the GNU "
-        "General Public License v3. Elixir is a separate, modified program: it is not made, affiliated "
+        "General Public License v3. Dzira is a separate, modified program: it is not made, affiliated "
         "with or endorsed by Erica Synths. It loads and saves kit files (.SND) in the LXR-02's format.\n\n"
-        "Elixir is free software under the GNU GPL v3; the source code is published with it. "
+        "Dzira is free software under the GNU GPL v3; the source code is published with it. "
         "Built with JUCE (AGPLv3). Fonts: Space Grotesk, Inter and JetBrains Mono (SIL Open Font License).\n\n"
-        "Your kits, patterns and setups are in Documents\\Elixir.",
+        "Your kits, patterns and setups are in Documents\\Dzira.",
         "OK", this);
 }
 

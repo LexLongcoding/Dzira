@@ -965,7 +965,7 @@ void PanelModel::refreshFiles()
     const auto folder = ElixirProcessor::folderFor (kind);
     if (folder.isDirectory())
     {
-        files = folder.findChildFiles (juce::File::findFiles, false, "*" + ElixirProcessor::extensionFor (kind));
+        files = folder.findChildFiles (juce::File::findFiles, false, ElixirProcessor::wildcardFor (kind));
         std::sort (files.begin(), files.end(), [] (const juce::File& a, const juce::File& b)
                    { return a.getFileName().compareNatural (b.getFileName()) < 0; });
     }

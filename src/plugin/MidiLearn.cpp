@@ -259,8 +259,12 @@ void MidiLearn::fromState (const juce::ValueTree& tree)
 
 juce::File MidiLearn::defaultFile()
 {
-    return juce::File::getSpecialLocation (juce::File::userApplicationDataDirectory)
-        .getChildFile ("Elixir").getChildFile ("midi-learn-default.xml");
+    const auto appData = juce::File::getSpecialLocation (juce::File::userApplicationDataDirectory);
+    const auto file = appData.getChildFile ("Dzira").getChildFile ("midi-learn-default.xml");
+    const auto old = appData.getChildFile ("Elixir").getChildFile ("midi-learn-default.xml");   // before the rename
+    if (! file.existsAsFile() && old.existsAsFile() && file.getParentDirectory().createDirectory())
+        old.copyFileTo (file);
+    return file;
 }
 
 bool MidiLearn::saveAsDefault() const

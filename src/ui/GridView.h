@@ -1,7 +1,11 @@
 // GRID view (design canvas "Grid view"): a 909-style grid, one row per instrument with its note,
 // mute / solo and track length, one column per step of the bar shown. Above it: the 16 pattern slots
 // (aligned with the columns, trigger key under each), BAR 1-4, SWING, PLAY and CLEAR.
-//  - cell: click cycles off -> on -> accent, drag paints along the row, right-click sets probability
+//  - cell: click cycles off -> on -> accent, drag sideways paints along the row, drag up / down sets the
+//    velocity (the coloured bar's height; keep dragging sideways to draw velocities across the row),
+//    right-click: probability, roll, shift
+//  - copy / paste: right-click a slot (whole pattern) or an instrument name (one line); the clipboard is
+//    shared by every Dzira in the project
 //  - instrument name: shows that voice on the PANEL; its note: pick a note or LEARN it from a pad
 //  - length: drag up/down, mouse wheel or right-click for a list
 //  - slot: click selects it, right-click for its trigger key, copy, clear
@@ -56,6 +60,10 @@ private:
     void showStepMenu (int track, int step);
     void showNoteMenu (int track);
     void showLengthMenu (int track);
+    void showLineMenu (int track);
+    int columnAtX (float x) const;
+    static int velocityAtY (juce::Rectangle<float> cell, float y);
+    static float barTop (juce::Rectangle<float> cell, int velocity);
     void changed() { processor.markStateChanged(); }
 
     ElixirProcessor& processor;
@@ -64,6 +72,10 @@ private:
 
     Hit hover, drag;
     uint8_t paintVelocity = 0;
+    enum class CellDrag { Undecided, Paint, Velocity } cellDrag = CellDrag::Undecided;
+    juce::Point<float> downPos;
+    bool turnedOn = false;
+    int velEditColumn = -1;     // cell whose velocity is being dragged (shows the number)
     float dragAccum = 0.0f;
     float lastDragY = 0.0f;
     int clearArmed = 0;
