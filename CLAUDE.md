@@ -295,6 +295,7 @@ Elixir/
     plays even when muted; nothing playing = one hit (`rollShots`). Saved as "rollRate".
   - RELOAD (SHIFT+13, firmware SEQ_RELOAD reloads the kit): asks once, then `reloadKit()` = back to the kit as
     last loaded / saved / opened with the project (`reloadPoint`). Pattern reload not done (no saved copy).
+  - Owner confirmed in Cubase (Nov 27 2026): everything up to multi-out, live roll, RELOAD, SAVE TYP fix, tube art.
   - Not done in M7: an Inno Setup installer (Inno isn't installed; the .cmd covers it).
 - Firmware: `third_party/lxr02-firmware` = github.com/erica-synths/lxr-desktop-app (submodule).
   License **GPL-3.0-only** plus section 7 terms: no use of "Erica Synths"/"LXR"/"LXR-02" names
