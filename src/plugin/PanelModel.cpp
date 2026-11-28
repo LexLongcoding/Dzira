@@ -548,9 +548,11 @@ void PanelModel::setValue (const Target& t, int v)
             markChanged();
             break;
         case Target::FileKind:
+            // the morph kit is loaded, not saved: SAVE steps over it in the direction the knob turns
+            // (kit -> pat, pat -> kit), instead of bouncing back to kit, which froze the knob
+            if (st.mode == Save && v == 1)
+                v = fileKind == 0 ? 2 : 0;
             fileKind = v;
-            if (st.mode == Save && fileKind == 1)   // the morph kit is loaded, not saved
-                fileKind = 0;
             fileIndex = 0;
             overwriteArmed = false;
             refreshFiles();

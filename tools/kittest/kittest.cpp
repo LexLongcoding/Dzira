@@ -421,6 +421,20 @@ int main()
         check (afterFirst == 90 && value (*rk, "d2_osc_coarse") == 30, "RELOAD asks once, then undoes sound edits since the kit was opened");
     }
 
+    {
+        // owner bug: SAVE's TYP knob was stuck on "kit" (morph can't be saved and bounced back to kit)
+        auto sv = std::make_unique<ElixirProcessor>();
+        auto& m = sv->panelModel();
+        m.modePressed (3);   // SAVE
+        const auto typ = m.knobTarget (0);
+        int seen[6];
+        const int moves[6] = { 1, 1, 1, -1, -1, -1 };
+        for (int i = 0; i < 6; ++i) { m.nudge (typ, moves[i]); seen[i] = m.fileKind; }
+        check (seen[0] == 2 && seen[1] == 3 && seen[2] == 3 && seen[3] == 2 && seen[4] == 0 && seen[5] == 0
+                   && m.saveName == sv->getKitName(),
+               "SAVE's TYP knob turns kit > pat > setup and back, skipping morph");
+    }
+
     dir.deleteRecursively();
     std::printf ("\n%s (%d failed)\n", failures == 0 ? "ALL PASS" : "SOME FAILED", failures);
     return failures == 0 ? 0 : 1;
