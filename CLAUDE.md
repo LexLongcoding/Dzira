@@ -301,6 +301,8 @@ Elixir/
     optional standalone app + shortcuts, removes Elixir.vst3, uninstaller, GPL licence page. `/DTestDir=<dir>`
     builds a no-admin variant installing into <dir> (tested: install, Elixir.vst3 removed, uninstall clean).
     make_release.ps1 also writes Desktop\Dzira-Setup.exe (version from CMakeLists).
+    Owner confirmed on Windows (Nov 27 2026): installer with the standalone option, and uninstall, both work.
+    Linux build can't be tried by the owner (no Linux machine); Cubase is on the other Windows PC.
 - [x] Milestone 7 done (Nov 27 2026).
 - Linux (Nov 27 2026): builds in WSL Ubuntu-22.04 (GCC 11, CMake 3.22; owner installed the apt packages).
   `tools/make_linux.sh [outdir]` (JUCE_SRC=... skips the download) -> build-linux/, runs the 4 test programs,
