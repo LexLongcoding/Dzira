@@ -136,7 +136,7 @@ std::array<PanelModel::Target, 8> PanelModel::currentTargets() const
             break;
         case Perf:
             out[0] = make (Target::Tempo, "BPM", "Sequencr Tempo");
-            out[1] = make (Target::NotAvailable, "RLL", "Sequencr Roll");
+            out[1] = make (Target::RollRate, "RLL", "Sequencr Roll");
             out[2] = make (Target::Param, "XFD", "Sound Morph");
             out[2].param = processor.parameters.getParameter (elixir::kMorphId);
             out[3] = make (Target::Param, "SRT", "Global Sample Rate");
@@ -208,6 +208,7 @@ void PanelModel::rangeOf (const Target& t, int& lo, int& hi) const
         case Target::StepVelocity: hi = 127; break;
         case Target::StepProbability: hi = 100; break;
         case Target::StepRoll: hi = elixir::kRollOptions - 1; break;
+        case Target::RollRate: hi = elixir::kLiveRollRates - 1; break;
         case Target::StepLockDest:
         {
             const int voice = st.voice < 5 ? st.voice : 5;
@@ -273,6 +274,7 @@ int PanelModel::valueOf (const Target& t) const
         case Target::StepVelocity: return pattern().velocity[st.voice][st.step].load();
         case Target::StepProbability: return pattern().probability[st.voice][st.step].load();
         case Target::StepRoll: return pattern().roll[st.voice][st.step].load();
+        case Target::RollRate: return seq().rollRate.load();
         case Target::StepLockDest:
         {
             const int idx = pattern().lockTarget[st.voice][st.step][t.track].load();
@@ -366,6 +368,7 @@ juce::String PanelModel::textOf (const Target& t) const
         case Target::StepVelocity: return v == 0 ? "off" : juce::String (v);
         case Target::StepProbability: return juce::String (v) + "%";
         case Target::StepRoll: return v == 0 ? juce::String ("off") : "x" + juce::String (elixir::kRollHits[v]);
+        case Target::RollRate: return elixir::kLiveRollNames[juce::jlimit (0, elixir::kLiveRollRates - 1, v)];
         case Target::StepLockDest:
         {
             const int idx = pattern().lockTarget[st.voice][st.step][t.track].load();
@@ -501,6 +504,10 @@ void PanelModel::setValue (const Target& t, int v)
             break;
         case Target::StepRoll:
             pattern().roll[st.voice][st.step] = (uint8_t) v;
+            markChanged();
+            break;
+        case Target::RollRate:
+            seq().rollRate = juce::jlimit (0, elixir::kLiveRollRates - 1, v);
             markChanged();
             break;
         case Target::StepLockDest:
@@ -712,6 +719,7 @@ void PanelModel::selectPressed (int page)
 
 void PanelModel::modePressed (int mode)
 {
+    seq().rollHeld = 0;   // leaving PERF: no roll stays on
     st.edit = false;
     const int previousMode = st.mode;
     juce::ignoreUnused (previousMode);
@@ -818,8 +826,24 @@ void PanelModel::shiftFunction (int stepNumber)
             break;
         case 14: st.mode = st.mode == LastStep ? LastStepAll : LastStep; break;
         case 16: st.mode = Pattern; break;
+        case 13:   // RELOAD: undo sound edits since the kit was loaded / saved (asks first)
+            if (reloadArmed)
+            {
+                reloadArmed = false;
+                processor.reloadKit();
+                flash = "RELOADED KIT " + processor.getKitName().toUpperCase();
+                messageTimer = 45;
+            }
+            else
+            {
+                reloadArmed = true;
+                flash = "RELOAD: SHIFT+13 again undoes\nyour sound edits since " + processor.getKitName().toUpperCase() + "\nwas loaded or saved";
+                messageTimer = 90;
+            }
+            return;
         default: break;
     }
+    reloadArmed = false;
 }
 
 bool PanelModel::shiftFunctionActive (int stepNumber) const
@@ -838,6 +862,12 @@ bool PanelModel::shiftFunctionActive (int stepNumber) const
     }
 }
 
+void PanelModel::stepReleased (int index)
+{
+    if (index >= 0 && index < elixir::kSeqTracks)
+        seq().rollHeld = seq().rollHeld.load() & ~(1u << index);
+}
+
 bool PanelModel::stepPressed (int index, bool popup)
 {
     const int step = st.bar * 16 + index;
@@ -850,6 +880,14 @@ bool PanelModel::stepPressed (int index, bool popup)
 
     switch (st.mode)
     {
+        case Perf:
+            // firmware: in PERF mode step buttons 1-7 hold a live roll of that track
+            if (index < elixir::kSeqTracks)
+            {
+                seq().rollHeld = seq().rollHeld.load() | (1u << index);
+                processor.rollShots = processor.rollShots.load() | (1u << index);   // one hit if nothing plays
+            }
+            break;
         case Song:
             seq().song[(size_t) songCursor] = (int8_t) index;
             if (songCursor < elixir::kSongLength - 1)

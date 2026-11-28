@@ -259,6 +259,12 @@ void ElixirProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Midi
         muteMask |= ~soloMask;   // any track soloed: only soloed tracks play (sequencer only, like mute)
     sequencer.beginBlock (transport, numSamples, source, muteMask);
 
+    // live roll pressed while nothing plays: one hit each (firmware: one shot when stopped)
+    if (const auto shots = rollShots.exchange (0); shots != 0 && ! transport.playing)
+        for (int t = 0; t < elixir::kSeqTracks; ++t)
+            if ((shots >> t) & 1u)
+                adapter.trigger (t, 100);
+
     // Render up to each note or step, so every hit lands on its exact sample.
     int pos = 0;
     auto fire = [&] (int sample, int track, uint8_t velocity)
@@ -391,6 +397,7 @@ juce::ValueTree ElixirProcessor::patternsToTree() const
             song << juce::String::toHexString ((int) (uint8_t) sequencer.song[(size_t) i].load()).paddedLeft ('0', 2);
         seq.setProperty ("song", song, nullptr);
         seq.setProperty ("songMode", sequencer.songMode.load(), nullptr);
+        seq.setProperty ("rollRate", sequencer.rollRate.load(), nullptr);
     }
     for (int slot = 0; slot < elixir::kPatternSlots; ++slot)
     {
@@ -474,6 +481,7 @@ void ElixirProcessor::patternsFromTree (const juce::ValueTree& seq)
         }
     }
     sequencer.songMode = (bool) seq.getProperty ("songMode", false);
+    sequencer.rollRate = juce::jlimit (0, elixir::kLiveRollRates - 1, (int) seq.getProperty ("rollRate", 5));
     for (const auto& pat : seq)
     {
         if (! pat.hasType (kPatternTag))
@@ -652,7 +660,8 @@ bool ElixirProcessor::loadFile (FileKind kind, const juce::File& file)
         Kit kit;
         if (! readSnd (file, kit))
             return false;
-        if (kind == FileKind::Kit) applyKit (kit); else setMorphKit (kit);
+        if (kind == FileKind::Kit) { applyKit (kit); reloadPoint = kit; hasReloadPoint = true; }
+        else setMorphKit (kit);
         markStateChanged();
         return true;
     }
@@ -686,6 +695,7 @@ bool ElixirProcessor::saveFile (FileKind kind, const juce::File& file, const juc
         if (! writeSnd (file, kit))
             return false;
         kitName = name;
+        if (kind == FileKind::Kit) { reloadPoint = kit; hasReloadPoint = true; }
         return true;
     }
     juce::ValueTree tree;
@@ -784,6 +794,20 @@ void ElixirProcessor::restoreState (juce::ValueTree state)
         state.removeChild (state.getChildWithName (tag), nullptr);
     state.removeProperty ("setupName", nullptr);
     parameters.replaceState (state);
+    reloadPoint = currentKit();   // RELOAD goes back to the sound as the project was opened
+    hasReloadPoint = true;
+}
+
+void ElixirProcessor::reloadKit()
+{
+    if (! hasReloadPoint)
+    {
+        reloadPoint = currentKit();
+        hasReloadPoint = true;
+        return;
+    }
+    applyKit (reloadPoint);
+    markStateChanged();
 }
 
 void ElixirProcessor::getStateInformation (juce::MemoryBlock& destData)

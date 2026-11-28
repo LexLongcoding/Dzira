@@ -105,8 +105,11 @@ void MidiLearn::handle (int channel, int cc, int value)
         else if (target.startsWith ("button:"))
         {
             // a press is the value going up past the middle (momentary buttons send 127, then 0)
+            const auto id = target.fromFirstOccurrenceOf ("button:", false, false);
             if (value >= 64 && (previous < 64))
-                pressButton (target.fromFirstOccurrenceOf ("button:", false, false));
+                pressButton (id);
+            else if (value < 64 && previous >= 64 && id.startsWith ("step"))
+                model.stepReleased (id.getTrailingIntValue());   // let go of a PERF roll
         }
         else if (target == "encoder")
         {

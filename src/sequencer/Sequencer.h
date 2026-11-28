@@ -11,6 +11,8 @@
 //    step's wins (firmware priority next > current > prev);
 //  - parameter locks (firmware Step param1/param2): two per step, a modulation-target index (0 = none)
 //    and a value 0-127; handed out with each hit (firedLocks()) for the engine to apply;
+//  - live roll (firmware seq_setRoll / seq_rollRate, PERF page): while a track's roll is held it is
+//    triggered at the roll rate on the grid, velocity 100 (firmware ROLL_VOLUME), muted or not;
 //  - song mode (firmware seq_activeSong): a list of up to 64 entries, each a pattern slot, END (stop) or
 //    LOOP (back to the start). An entry lasts as long as its pattern's longest track. The song starts at
 //    the song start (step 0), so the DAW's position picks the song position, like everything else.
@@ -21,6 +23,7 @@
 // No JUCE dependency, no allocation, no locks.
 #pragma once
 
+#include <algorithm>
 #include <array>
 #include <atomic>
 #include <cmath>
@@ -134,6 +137,10 @@ namespace elixir
     constexpr int kSongLength = 64;
     constexpr int8_t kSongEnd = -1;
     constexpr int8_t kSongLoop = -2;
+
+    /** Live roll rates (PERF RLL): 0 = one shot; then one hit every 16, 8, 4, 2, 1, 1/2, 1/4 steps. */
+    constexpr int kLiveRollRates = 8;
+    constexpr const char* kLiveRollNames[kLiveRollRates] = { "one", "1/1", "1/2", "1/4", "1/8", "1/16", "1/32", "1/64" };
 
     constexpr int kRollOptions = 6;
     /** Hits per step for each roll setting. */
@@ -397,6 +404,10 @@ namespace elixir
         std::atomic<int> uiSongPos { -1 };
         std::atomic<bool> songFinished { false };   // set when a song reaches END (the processor stops PLAY)
 
+        /** Live roll: bit per track held down, and the rate (kLiveRollNames, default 1/16). */
+        std::atomic<uint32_t> rollHeld { 0 };
+        std::atomic<int> rollRate { 5 };
+
         /** The parameter locks of the hit being fired (valid inside the fire callback). */
         struct StepLocks { uint8_t target[2] {}; uint8_t value[2] {}; };
         const StepLocks& firedLocks() const noexcept { return fired; }
@@ -519,10 +530,11 @@ namespace elixir
                     return;
                 const uint8_t vel = pending[(size_t) bt][(size_t) bi].velocity;
                 fired = pending[(size_t) bt][(size_t) bi].locks;
+                const bool ignoresMute = pending[(size_t) bt][(size_t) bi].liveRoll;
                 auto& list = pending[(size_t) bt];
                 list[(size_t) bi] = list[(size_t) (numPending[(size_t) bt] - 1)];
                 --numPending[(size_t) bt];
-                if ((mutes >> bt) & 1u)
+                if (((mutes >> bt) & 1u) && ! ignoresMute)
                     continue;
                 const int sample = std::max (lastFireSample, std::max ((int) a, (int) std::floor (x + kSlack)));
                 lastFireSample = sample;
@@ -531,7 +543,7 @@ namespace elixir
         }
 
         /** Puts a hit on a track's list; a hit already on that pulse is replaced (the later step wins). */
-        void schedule (int t, double q, uint8_t vel, const StepLocks& locks) noexcept
+        void schedule (int t, double q, uint8_t vel, const StepLocks& locks, bool liveRoll = false) noexcept
         {
             auto& list = pending[(size_t) t];
             const double tol = kStep / (2.0 * kPulses);
@@ -540,10 +552,11 @@ namespace elixir
                 {
                     list[(size_t) i].velocity = vel;
                     list[(size_t) i].locks = locks;
+                    list[(size_t) i].liveRoll = list[(size_t) i].liveRoll || liveRoll;
                     return;
                 }
             if (numPending[(size_t) t] < kMaxPending)
-                list[(size_t) (numPending[(size_t) t]++)] = { q, vel, locks };
+                list[(size_t) (numPending[(size_t) t]++)] = { q, vel, locks, liveRoll };
         }
 
         /** Schedules a step's hits. part < 0: only the ones shifted before the step (looked at one step
@@ -630,6 +643,28 @@ namespace elixir
                 else if (plays && ! ((mutes >> t) & 1u))
                     scheduleStep (t, p, idx, n, shuffle, lookedAt ? 1 : 0, now);
 
+                // live roll held on this track: hits on the grid at the roll rate
+                if ((rollHeld.load (std::memory_order_relaxed) >> t) & 1u)
+                {
+                    const int rate = std::clamp (rollRate.load (std::memory_order_relaxed), 0, kLiveRollRates - 1);
+                    if (rate > 0)
+                    {
+                        const int every = rate <= 5 ? (16 >> (rate - 1)) : 1;      // steps between hits
+                        const int perStep = rate <= 5 ? 1 : (rate == 6 ? 2 : 4);   // hits inside a step
+                        if (((n % every) + every) % every == 0)
+                        {
+                            StepLocks locks;
+                            for (int k = 0; k < 2; ++k)
+                            {
+                                locks.target[k] = p.lockTarget[t][idx][k].load (std::memory_order_relaxed);
+                                locks.value[k] = p.lockValue[t][idx][k].load (std::memory_order_relaxed);
+                            }
+                            for (int h = 0; h < perStep; ++h)
+                                schedule (t, now + h * (kStep / perStep), 100, locks, true);   // plays even when muted
+                        }
+                    }
+                }
+
                 // next step shifted early: its first hits fall inside this step
                 const int nlen = std::max (1, std::min ((int) np.length[t].load (std::memory_order_relaxed), kSeqSteps));
                 const int nextIdx = (int) (((nextLocal % nlen) + nlen) % nlen);
@@ -703,7 +738,7 @@ namespace elixir
         int stepSlot = -1;
         uint32_t rng = 0x2545F491u;
 
-        struct Hit { double ppq; uint8_t velocity; StepLocks locks; };
+        struct Hit { double ppq; uint8_t velocity; StepLocks locks; bool liveRoll = false; };
         StepLocks fired;
         std::array<std::array<Hit, kMaxPending>, kSeqTracks> pending {};
         std::array<int, kSeqTracks> numPending {};

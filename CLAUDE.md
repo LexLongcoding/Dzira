@@ -288,7 +288,14 @@ Elixir/
     `SoundEngine::OutputSet` (8 outputs) through `render16(dac1, dac2, voiceDacs, n)`; RateAdapter keeps a
     ring per output and resamples only the active ones. MAIN fader scales every output. kittest checks it
     at 44.1 and 48 kHz. (check_rates' LFO / velo_filter differences between rates are pre-existing.)
-  - Not done in M7: PERF roll, RELOAD; an Inno Setup installer (Inno isn't installed; the .cmd covers it).
+  - Live roll (PERF, Nov 27 2026), firmware seq_setRoll: PERF page, hold step buttons 1-7 = roll that track
+    (lit while held; mouse release or a learned button's CC falling below 64 lets go; changing mode lets go).
+    RLL knob = `Sequencer::rollRate`: one, 1/1, 1/2, 1/4, 1/8, 1/16 (default), 1/32, 1/64 = the firmware
+    menu's intent (its modulo maths is off by one, e.g. "1/4" = every 3 steps). Velocity 100, on the grid,
+    plays even when muted; nothing playing = one hit (`rollShots`). Saved as "rollRate".
+  - RELOAD (SHIFT+13, firmware SEQ_RELOAD reloads the kit): asks once, then `reloadKit()` = back to the kit as
+    last loaded / saved / opened with the project (`reloadPoint`). Pattern reload not done (no saved copy).
+  - Not done in M7: an Inno Setup installer (Inno isn't installed; the .cmd covers it).
 - Firmware: `third_party/lxr02-firmware` = github.com/erica-synths/lxr-desktop-app (submodule).
   License **GPL-3.0-only** plus section 7 terms: no use of "Erica Synths"/"LXR"/"LXR-02" names
   or logos implying affiliation (truthful compatibility statements OK); modified versions must be

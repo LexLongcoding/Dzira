@@ -81,6 +81,10 @@ public:
 
     Kit currentKit() const;                           // the sound parameters as an LXR kit
     void applyKit (const Kit&);                       // load a kit into the sound parameters
+    /** RELOAD (SHIFT+13): back to the kit as it was when last loaded, saved or opened with the project. */
+    void reloadKit();
+    /** Live roll pressed while nothing plays: one hit (bit per track), played at the next block. */
+    std::atomic<uint32_t> rollShots { 0 };
     void setMorphKit (const Kit&);
     juce::String getMorphKitName() const { return morphKitName; }
     bool hasMorph() const noexcept { return hasMorphKit.load(); }
@@ -139,6 +143,8 @@ private:
     std::atomic<bool> hasMorphKit { false };
     std::atomic<float>* morphParam = nullptr;
     juce::String morphKitName, kitName { "INIT" };
+    Kit reloadPoint;   // what RELOAD goes back to
+    bool hasReloadPoint = false;
     std::array<uint8_t, elixir::fwp::kNumSoundParams> kitExtras {};   // kit bytes Elixir doesn't use (kept for saving)
     juce::ValueTree fullState();
     void restoreState (juce::ValueTree);

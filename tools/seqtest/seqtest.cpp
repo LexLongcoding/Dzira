@@ -363,6 +363,28 @@ int main()
                "per-track swing: swing-off track plays the odd 16th straight, the other swings");
     }
 
+    {   // 23: live roll (PERF): held track plays at the roll rate on the grid, velocity 100, even muted
+        bool ok = true;
+        const int expect[kLiveRollRates] = { 0, 1, 2, 4, 8, 16, 32, 64 };   // hits in one 16-step bar
+        for (int rate = 0; rate < kLiveRollRates; ++rate)
+        {
+            Sequencer seq;
+            seq.rollHeld = 1u << 2;
+            seq.rollRate = rate;
+            Host h; h.block = 256;
+            auto hits = h.run (seq, (int64_t) (sps * 16), Sequencer::SourceInternal, 1u << 2);   // track 3 muted
+            auto s = samplesOf (hits, 2);
+            ok = ok && (int) s.size() == expect[rate];
+            for (auto& x : hits) ok = ok && x.vel == 100;
+            if (rate == 4 && s.size() == 8) ok = ok && std::llabs (s[1] - (int64_t) (2 * sps)) <= 1;
+        }
+        Sequencer seq;
+        seq.rollRate = 5;
+        Host h;
+        ok = ok && h.run (seq, (int64_t) (sps * 16), Sequencer::SourceInternal).empty();   // nothing held: no hits
+        check (ok, "live roll: 1/1 ... 1/64 give 1 ... 64 hits per bar on the grid, velocity 100, only while held");
+    }
+
     std::printf ("\n%s (%d failed)\n", failures == 0 ? "ALL PASS" : "SOME FAILED", failures);
     return failures == 0 ? 0 : 1;
 }

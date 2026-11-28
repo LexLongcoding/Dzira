@@ -38,7 +38,7 @@ struct PanelModes
     struct Target
     {
         enum Kind { None, Param, LfoVoice, LfoDest, TrackLength, TrackNote, Channel, NotAvailable,
-                    StepVelocity, StepProbability, StepRoll, StepShift, StepLockDest, StepLockVal, Tempo, Sync, Source, Swing, Info, VeloDest,
+                    StepVelocity, StepProbability, StepRoll, StepShift, StepLockDest, StepLockVal, RollRate, Tempo, Sync, Source, Swing, Info, VeloDest,
                     FileKind, FileIndex, SaveCursor, SaveChar, SongPos, SongEntry, SongOn } kind = None;
         juce::RangedAudioParameter* param = nullptr;
         int voice = 0;          // engine voice 0-5 (LfoVoice / LfoDest)
@@ -77,6 +77,7 @@ public:
     void modePressed (int mode);
     void voicePressed (int voice);
     bool stepPressed (int index, bool popup);   // true: the view should show the slot's key menu
+    void stepReleased (int index);              // PERF: lets go of a live roll
     void barPressed (int bar);
     void shiftPressed();
     /** SHIFT + step 8-16 (KIT, MORPH, SONG, PROJECT, CONFIG, -, LAST STEP, FX, PATTERN). */
@@ -114,6 +115,7 @@ public:
     int saveCursor = 0;
     bool overwriteArmed = false;
     int songCursor = 0;           // SONG page: the entry being edited (0-63)
+    bool reloadArmed = false;     // SHIFT+13 pressed once: again reloads the kit
 
     bool shiftOn = false;
     int copyStage = 0;            // 0 off, 1 waiting for source, 2 waiting for target

@@ -117,7 +117,7 @@ PanelView::PanelView (ElixirProcessor& p) : processor (p), model (p.panelModel()
         addAndMakeVisible (*b);
 
     const std::map<int, const char*> alt { { 8, "KIT" }, { 9, "MORPH" }, { 10, "SONG" }, { 11, "PROJECT" }, { 12, "CONFIG" },
-                                           { 14, "LAST STEP" }, { 15, "FX" }, { 16, "PATTERN" } };
+                                           { 13, "RELOAD" }, { 14, "LAST STEP" }, { 15, "FX" }, { 16, "PATTERN" } };
     for (int i = 0; i < 16; ++i)
     {
         auto& b = steps[(size_t) i];
@@ -126,6 +126,7 @@ PanelView::PanelView (ElixirProcessor& p) : processor (p), model (p.panelModel()
         if (auto it = alt.find (i + 1); it != alt.end())
             b.altLabel = it->second;
         b.onPress = [this, i] (const juce::ModifierKeys& m) { stepPressed (i, m); };
+        b.onRelease = [this, i] { model.stepReleased (i); refresh(); };
                 addAndMakeVisible (b);
     }
     for (int i = 0; i < 8; ++i)
@@ -485,7 +486,7 @@ void PanelView::updateLights()
 
         if (model.shiftOn)
         {
-            const bool fn = i == 7 || i == 8 || i == 9 || i == 10 || i == 11 || i == 13 || i == 14 || i == 15;
+            const bool fn = i >= 7;   // 8 KIT ... 16 PATTERN (13 = RELOAD)
             light = fn ? L::Dim : L::Off;
         }
         else if (st.mode == Pattern)
@@ -494,6 +495,11 @@ void PanelView::updateLights()
             light = i == sel ? L::On : (seq().patterns[(size_t) i].isEmpty() ? L::Off : L::Dim);
             ring = i == playing;
             if (model.copyStage == 2 && i == model.copySource) light = L::Blink;
+        }
+        else if (st.mode == Perf)
+        {
+            // step buttons 1-7: live roll per track (lit while held)
+            light = i < elixir::kSeqTracks ? (((seq().rollHeld.load() >> i) & 1u) ? L::On : L::Dim) : L::Off;
         }
         else if (st.mode == Song)
         {

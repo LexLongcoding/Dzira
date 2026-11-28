@@ -406,6 +406,21 @@ int main()
         check (ok, "multi-out: a voice with its own output switched on plays only there (44.1 and 48 kHz)");
     }
 
+    {
+        // RELOAD (SHIFT+13 twice) puts the sound back to the kit as the project was opened
+        auto rk = std::make_unique<ElixirProcessor>();
+        set (*rk, "d2_osc_coarse", 30.0f);
+        juce::MemoryBlock mb;
+        rk->getStateInformation (mb);
+        rk->setStateInformation (mb.getData(), (int) mb.getSize());   // "open the project"
+        set (*rk, "d2_osc_coarse", 90.0f);                             // an edit
+        auto& m = rk->panelModel();
+        m.shiftPressed(); m.stepPressed (12, false);                   // SHIFT+13: asks
+        const int afterFirst = value (*rk, "d2_osc_coarse");
+        m.shiftPressed(); m.stepPressed (12, false);                   // again: reloads
+        check (afterFirst == 90 && value (*rk, "d2_osc_coarse") == 30, "RELOAD asks once, then undoes sound edits since the kit was opened");
+    }
+
     dir.deleteRecursively();
     std::printf ("\n%s (%d failed)\n", failures == 0 ? "ALL PASS" : "SOME FAILED", failures);
     return failures == 0 ? 0 : 1;
