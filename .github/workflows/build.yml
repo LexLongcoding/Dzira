@@ -1,0 +1,112 @@
+# Builds Dzira on GitHub's machines - no compiler needed on your PC.
+#   * Every push: Windows (installer + zip) and Linux builds you can download from the run's "Artifacts".
+#   * To publish a release: Actions tab -> "Build Dzira" -> "Run workflow", type a version such as
+#     v1.0.2 in "Release version", and run. The release text comes from docs/release-notes-1.0.2.md
+#     (the version without the "v"), so write that file first. (Pushing a v* tag works too.)
+# It uses the same scripts as a build at home: tools/make_release.ps1 and tools/make_linux.sh.
+name: Build Dzira
+
+on:
+  push:
+    branches: [ main, master ]
+    tags: [ 'v*' ]
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      release_version:
+        description: 'Release version to publish, e.g. v1.0.2 (leave empty for just a test build)'
+        required: false
+        default: ''
+
+permissions:
+  contents: write   # needed to publish releases
+
+jobs:
+  windows:
+    name: Windows (installer + VST3 zip)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Inno Setup (for Dzira-Setup.exe)
+        shell: pwsh
+        run: |
+          if (-not (Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) { choco install innosetup -y --no-progress }
+
+      - name: Configure
+        run: cmake -B build -A x64
+
+      - name: Build + package (tools/make_release.ps1)
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force dist | Out-Null
+          ./tools/make_release.ps1 -Zip "$PWD\dist\Dzira-VST3.zip"
+          if (-not (Test-Path dist\Dzira-Setup.exe)) { throw "installer was not made" }
+          Remove-Item dist\Dzira-Manual.pdf -ErrorAction SilentlyContinue
+          Get-ChildItem dist
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Dzira-Windows
+          path: |
+            dist/Dzira-VST3.zip
+            dist/Dzira-Setup.exe
+
+  linux:
+    name: Linux (VST3 + Standalone, tests)
+    # Building on the older Ubuntu LTS makes the binaries run on more distros.
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential cmake pkg-config libasound2-dev libjack-jackd2-dev \
+            libfreetype6-dev libfontconfig1-dev libx11-dev libxrandr-dev libxinerama-dev libxcursor-dev \
+            libxcomposite-dev libxext-dev libxrender-dev libgl1-mesa-dev
+
+      - name: Build, test, package (tools/make_linux.sh)
+        run: |
+          mkdir -p dist
+          bash tools/make_linux.sh "$PWD/dist"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Dzira-Linux
+          path: dist/Dzira-Linux.tar.gz
+
+  release:
+    name: Publish release
+    if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.release_version != '')
+    needs: [ windows, linux ]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: Name the downloads after the version, pick the release notes
+        env:
+          TAG: ${{ inputs.release_version || github.ref_name }}
+        run: |
+          tag="${TAG}"
+          ver="${tag#v}"
+          mv dist/Dzira-Setup.exe "dist/Dzira-${tag}-Setup.exe"
+          mv dist/Dzira-VST3.zip "dist/Dzira-${tag}-Windows-VST3.zip"
+          mv dist/Dzira-Linux.tar.gz "dist/Dzira-${tag}-Linux-x86_64.tar.gz"
+          cp docs/manual/Dzira-Manual.pdf "dist/Dzira-${tag}-Manual.pdf"
+          notes="docs/release-notes-${ver}.md"
+          if [ -f "$notes" ]; then cp "$notes" release-body.md; else echo "Dzira ${tag}" > release-body.md; fi
+          ls -la dist
+
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ inputs.release_version || github.ref_name }}
+          target_commitish: ${{ github.sha }}
+          name: Dzira ${{ inputs.release_version || github.ref_name }}
+          body_path: release-body.md
+          files: dist/*
