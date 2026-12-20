@@ -166,13 +166,28 @@ int main()
         auto s = samplesOf (h.run (seq, (int64_t) (sps * 8), Sequencer::SourceMidi), 0);
         check (s.empty(), "key pressed half a step late doesn't fire a stale step");
     }
-    {   // 9: Both mode: a held key replaces the selected pattern, release returns to it
+    {   // 9: Both mode: a held key replaces the selected pattern; its note-off stops it (no hand-back)
         Sequencer seq;
         for (int s = 0; s < 16; ++s) { seq.patterns[0].velocity[0][s] = 100; seq.patterns[5].velocity[1][s] = 100; }
         Host h;
         h.keys = { { (int64_t) (sps * 4), 5, true }, { (int64_t) (sps * 8), 5, false } };
         auto hits = h.run (seq, (int64_t) (sps * 16), Sequencer::SourceBoth);
-        check (samplesOf (hits, 0).size() == 12 && samplesOf (hits, 1).size() == 4, "held key overrides the selected pattern, then hands back");
+        check (samplesOf (hits, 0).size() == 4 && samplesOf (hits, 1).size() == 4, "held key overrides the selected pattern; its note-off stops it");
+        // the DAW stops and plays again: Both plays the selected pattern again until a key is used
+        Sequencer::Transport stopped;
+        seq.beginBlock (stopped, h.block, Sequencer::SourceBoth, 0);
+        Host h2;
+        check (samplesOf (h2.run (seq, (int64_t) (sps * 16), Sequencer::SourceBoth), 0).size() == 16,
+               "next DAW run: the selected pattern plays again");
+    }
+    {   // 9b: a swung hit still to come when the key goes up is dropped (the note-off cuts it)
+        Sequencer seq;
+        seq.patterns[5].shuffle = 127;                                   // odd steps 2/3 of a step late
+        for (int s = 0; s < 16; ++s) seq.patterns[5].velocity[1][s] = 100;
+        Host h;
+        h.keys = { { 0, 5, true }, { (int64_t) (sps * 1.2), 5, false } };   // up after step 2 began, before its swung hit
+        auto hits = h.run (seq, (int64_t) (sps * 8), Sequencer::SourceMidi);
+        check (samplesOf (hits, 1).size() == 1, "a swung hit after the key's note-off doesn't play");
     }
     {   // 10: polymeter + mute
         Sequencer seq;

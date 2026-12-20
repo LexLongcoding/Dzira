@@ -27,7 +27,8 @@ by Erica Synths**. It reads and writes kit files (`.SND`) in the LXR-02's format
   down), probability, roll, shift, copy / paste of patterns and lines, pattern slots, trigger keys and a
   song list.
 - **Sequencer:** 16 pattern slots x 7 tracks x 64 steps, swing, follows the DAW's position and loop,
-  or runs on its own clock (PLAY). Hold a slot's trigger key to play that pattern. REC records
+  or runs on its own clock (PLAY). Hold a slot's trigger key to play that pattern; it stops when the key's MIDI note ends (once a key is used,
+  Internal / Both don't fall back to the selected slot until the DAW stops, and a key switches PLAY off). REC records
   played notes.
 - **MIDI:** any note or pad can play any voice (NOTE MAP, LEARN); MIDI Learn for every knob, fader
   and button.

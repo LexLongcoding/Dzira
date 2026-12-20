@@ -309,6 +309,7 @@ void ElixirProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Midi
                 const int slot = owner - elixir::NumTracks;
                 noteHolds[(size_t) note] = (int8_t) slot;
                 sequencer.keyDown (slot, at, currentRate, fire);
+                playRequested = false;   // the key takes over from PLAY: its note-off stops the pattern
             }
             else if (owner >= 0 && source != elixir::Sequencer::SourceInternal)
             {

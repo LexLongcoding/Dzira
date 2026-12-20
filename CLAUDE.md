@@ -330,6 +330,9 @@ Elixir/
   docs/release-notes-1.0.0.md. GitHub: github.com/LexLongcoding/Dzira (public; main pushed, release v1.0.0
   published Nov 28 2026 with Setup / zip / Linux tarball / manual; repo description + topics set); gh CLI installed per-user via
   winget (%LOCALAPPDATA%\Microsoft\WinGet\Packages\GitHub.cli_*in\gh.exe). Owner kept the firmware click samples.
+- 1.0.1 (owner bug, Dec 19 2026): a trigger key's pattern stops at its note-off. `Sequencer::keysTookOver` (set by keyDown,
+  cleared by stop()) stops Internal / Both falling back to the selected slot; keyUp drops the released pattern's scheduled
+  hits (swing / roll / shift); a key switches PLAY off. seqtest: hand-back test now expects the stop, + swung-hit test.
 - Firmware comparison has 39 cases (earlier "61 of 61" counted 22 stale Milestone 3 files in build/compare;
   removed Nov 27 2026).
 - Firmware: `third_party/lxr02-firmware` = github.com/erica-synths/lxr-desktop-app (submodule).
