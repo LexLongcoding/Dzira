@@ -333,6 +333,10 @@ Elixir/
 - 1.0.1 (owner bug, Dec 19 2026): a trigger key's pattern stops at its note-off. `Sequencer::keysTookOver` (set by keyDown,
   cleared by stop()) stops Internal / Both falling back to the selected slot; keyUp drops the released pattern's scheduled
   hits (swing / roll / shift); a key switches PLAY off. seqtest: hand-back test now expects the stop, + swung-hit test.
+- GitHub Actions (Dec 19 2026, owner request): `.github/workflows/build.yml` builds on every push (Windows via
+  make_release.ps1 + Inno Setup from choco; Linux via make_linux.sh, which runs the 4 tests). Release: Actions >
+  Build Dzira > Run workflow with "v1.0.2" etc.; body = docs/release-notes-<version>.md. v1.0.1 published this way
+  (Setup.exe, Windows VST3 zip, Linux tarball, manual).
 - Firmware comparison has 39 cases (earlier "61 of 61" counted 22 stale Milestone 3 files in build/compare;
   removed Nov 27 2026).
 - Firmware: `third_party/lxr02-firmware` = github.com/erica-synths/lxr-desktop-app (submodule).
